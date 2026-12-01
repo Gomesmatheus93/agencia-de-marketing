@@ -313,7 +313,7 @@ function ModelPicker({ weekStart, itemIndex, onApplied }: { weekStart: string; i
   );
 }
 
-function PostEditor({ week, initial, itemIndex, onSave, onDelete, onClose, saving }: { week: Week; initial: Item; itemIndex: number | null; onSave: (it: Item) => void; onDelete?: () => void; onClose: () => void; saving: boolean }) {
+function PostEditor({ week, initial, itemIndex, onSave, onPersist, onDelete, onClose, saving }: { week: Week; initial: Item; itemIndex: number | null; onSave: (it: Item) => void; onPersist?: (it: Item) => Promise<void>; onDelete?: () => void; onClose: () => void; saving: boolean }) {
   const [it, setIt] = useState<Item>(initial);
   const [busy, setBusy] = useState<"artes" | "stories" | null>(null);
   const [picker, setPicker] = useState(false);
@@ -324,6 +324,10 @@ function PostEditor({ week, initial, itemIndex, onSave, onDelete, onClose, savin
   // Artes que vieram de uma criação dos agentes podem ser editadas no editor de artes.
   const origin = trpc.unitAdmin.artInfo.useQuery({ threadId: it.artThreadId ?? 0 }, { enabled: !!it.artThreadId, retry: false });
   const editIndexOf = (url: string) => (origin.data ? origin.data.images.indexOf(url) : -1);
+  // O vínculo com a criação dos agentes só vale se o post ainda usa alguma arte dela
+  // (ex.: arquivo enviado no lugar da arte do agente). Senão o "Editar" e os modelos
+  // abririam a arte antiga e trocariam o arquivo do post por ela.
+  const clean = (x: Item): Item => (x.artThreadId && origin.data && !x.imageUrls.some((u) => origin.data!.images.includes(u)) ? { ...x, artThreadId: null } : x);
   const days = Array.from({ length: 7 }, (_, i) => addDaysYmd(week.weekStart, i));
   const upload = async (files: File[], target: "artes" | "stories") => {
     if (!files.length) return;
@@ -342,8 +346,13 @@ function PostEditor({ week, initial, itemIndex, onSave, onDelete, onClose, savin
       onSaved={async () => {
         const info = await utils.unitAdmin.artInfo.fetch({ threadId: editingArt.threadId });
         utils.unitAdmin.artInfo.invalidate();
-        set({ imageUrls: info.images.slice(0, 20) });
-        toast.success("Arte editada. Clique em “Salvar post” para guardar no planejamento.");
+        const next = { ...it, imageUrls: info.images.slice(0, 20) };
+        setIt(next);
+        // Já grava no planejamento (antes dependia de clicar em "Salvar post" depois e a arte nova se perdia).
+        if (onPersist && itemIndex !== null) {
+          try { await onPersist({ ...next, title: next.title.trim() || initial.title }); toast.success("Arte editada e salva no planejamento."); }
+          catch (e) { toast.error(`Arte editada, mas o post não foi salvo: ${(e as Error).message}`); }
+        } else toast.success("Arte editada. Clique em “Salvar post” para guardar no planejamento.");
       }} />;
   }
   // Arte ampliada: ocupa o lugar da janela (o estado do post continua guardado; fechar volta para ela).
@@ -418,7 +427,7 @@ function PostEditor({ week, initial, itemIndex, onSave, onDelete, onClose, savin
                 </div>
               ) : <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Envie as artes ou use uma criação dos agentes.</p>}
             </div>
-            {it.artThreadId && itemIndex !== null && (
+            {it.artThreadId && itemIndex !== null && clean(it).artThreadId && (
               <ModelPicker weekStart={week.weekStart} itemIndex={itemIndex} onApplied={(r) => set({ imageUrls: r.imageUrls, storyUrls: r.storyUrls })} />
             )}
             <div>
@@ -446,7 +455,7 @@ function PostEditor({ week, initial, itemIndex, onSave, onDelete, onClose, savin
           {onDelete ? <Button variant="ghost" className="text-destructive" onClick={() => { if (confirm("Tirar este post do planejamento das unidades?")) onDelete(); }}><Trash2 className="mr-1.5 h-4 w-4" />Excluir</Button> : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button disabled={saving || !it.title.trim() || (!it.imageUrls.length && it.planIndex == null)} title={!it.imageUrls.length && it.planIndex == null ? "Adicione pelo menos uma arte" : undefined} onClick={() => onSave({ ...it, title: it.title.trim() })}>
+            <Button disabled={saving || !it.title.trim() || (!it.imageUrls.length && it.planIndex == null)} title={!it.imageUrls.length && it.planIndex == null ? "Adicione pelo menos uma arte" : undefined} onClick={() => onSave(clean({ ...it, title: it.title.trim() }))}>
               {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}{it.imageUrls.length ? "Salvar post" : "Salvar pauta"}
             </Button>
           </div>
@@ -627,6 +636,12 @@ function PlanTab() {
       )}
       {editing && (
         <PostEditor week={editing.week} initial={editing.item} itemIndex={editing.index} saving={save.isPending} onClose={() => setEditing(null)}
+          onPersist={async (it) => {
+            if (editing.index === null) return;
+            const items = editing.week.items.map((x, j) => (j === editing.index ? it : x));
+            await persist(editing.week, { items });
+            setEditing((e) => (e ? { ...e, week: { ...e.week, items }, item: it } : e));
+          }}
           onSave={async (it) => {
             const items = editing.index === null ? [...editing.week.items, it] : editing.week.items.map((x, j) => (j === editing.index ? it : x));
             await persist(editing.week, { items });

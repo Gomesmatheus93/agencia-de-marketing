@@ -11,6 +11,7 @@ type AwsStorageConfig = {
   accessKeyId?: string;
   bucket: string;
   publicBaseUrl?: string;
+  configuredPublicBaseUrl?: string;
   region: string;
   secretAccessKey?: string;
 };
@@ -76,6 +77,24 @@ function decodeKeyFromUrlPath(pathname: string) {
   return decodeURIComponent(pathname.replace(/^\/+/, ""));
 }
 
+// Domínio próprio dos arquivos (AWS_PUBLIC_BASE_URL): só vale para os links NOVOS depois de
+// conferido no início do servidor. Se o domínio ainda não existe (sem DNS/CloudFront), os
+// links continuam saindo do S3: antes, tudo o que subia ficava com link quebrado (dez/2026).
+let publicBaseUrlOk: boolean | null = null;
+export async function verifyPublicBaseUrl(): Promise<void> {
+  const base = ENV.awsPublicBaseUrl.trim().replace(/\/+$/, "");
+  if (!base || getStorageProvider() !== "aws") return;
+  try {
+    const res = await fetch(`${base}/`, { method: "HEAD", signal: AbortSignal.timeout(8_000) });
+    // qualquer resposta HTTP (até 403/404 do CloudFront/S3) prova que o domínio existe e atende
+    publicBaseUrlOk = res.status > 0;
+  } catch {
+    publicBaseUrlOk = false;
+  }
+  if (!publicBaseUrlOk) console.warn(`[storage] AWS_PUBLIC_BASE_URL (${base}) não responde: os arquivos novos seguem com o link do S3. Configure o domínio (CloudFront + DNS) ou apague a variável.`);
+  else console.log(`[storage] links públicos com ${base}`);
+}
+
 function getAwsStorageConfig(): AwsStorageConfig {
   const bucket = ENV.awsBucket.trim();
   const region = ENV.awsRegion.trim();
@@ -90,7 +109,9 @@ function getAwsStorageConfig(): AwsStorageConfig {
   return {
     accessKeyId: accessKeyId || undefined,
     bucket,
-    publicBaseUrl: publicBaseUrl || undefined,
+    // só com o domínio conferido (o reconhecimento dos links continua aceitando os dois)
+    publicBaseUrl: publicBaseUrl && publicBaseUrlOk ? publicBaseUrl : undefined,
+    configuredPublicBaseUrl: publicBaseUrl || undefined,
     region,
     secretAccessKey: secretAccessKey || undefined,
   };
@@ -131,8 +152,8 @@ function getAwsObjectKeyFromUrl(assetUrl: string, config: AwsStorageConfig) {
   try {
     const parsed = new URL(assetUrl);
 
-    if (config.publicBaseUrl) {
-      const publicBaseUrl = new URL(ensureTrailingSlash(config.publicBaseUrl));
+    if (config.configuredPublicBaseUrl) {
+      const publicBaseUrl = new URL(ensureTrailingSlash(config.configuredPublicBaseUrl));
       if (
         parsed.origin === publicBaseUrl.origin &&
         parsed.pathname.startsWith(publicBaseUrl.pathname)
@@ -204,8 +225,8 @@ export function isConfiguredPublicStorageUrl(assetUrl: string) {
       const config = getAwsStorageConfig();
       // Com domínio próprio (AWS_PUBLIC_BASE_URL, ex.: arquivos.alleenergia.com), os links antigos
       // direto do S3 continuam valendo: as artes já salvas guardam o endereço da AWS.
-      if (config.publicBaseUrl) {
-        const publicBaseUrl = new URL(ensureTrailingSlash(config.publicBaseUrl));
+      if (config.configuredPublicBaseUrl) {
+        const publicBaseUrl = new URL(ensureTrailingSlash(config.configuredPublicBaseUrl));
         if (parsed.origin === publicBaseUrl.origin && parsed.pathname.startsWith(publicBaseUrl.pathname)) return true;
       }
 

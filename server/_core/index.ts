@@ -925,6 +925,7 @@ async function startServer() {
   } else {
     failStaleRuns().catch((e) => console.warn("[agents] falha ao limpar execuções interrompidas:", e));
     import("../motion/service").then((m) => m.resumeMotionQueue()).catch((e) => console.warn("[motion] falha ao retomar a fila:", e));
+    import("../storage").then((m) => m.verifyPublicBaseUrl()).catch((e) => console.warn("[storage] falha ao conferir o domínio dos arquivos:", e));
     startInstagramPostScheduler();
     startNewsDigestScheduler();
     startCommentAlertScheduler();
