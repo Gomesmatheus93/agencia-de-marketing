@@ -14,10 +14,10 @@ type Result = { title?: string; slides?: Art[]; frames?: Art[]; imageUrl?: strin
  * todos os stories ou o post) com a legenda, e deixa editar cada arte e a
  * legenda. Usado pela conta restrita, que não abre as telas de criação.
  */
-export function ArtViewer({ threadId, onClose, onSaved }: { threadId: number; onClose: () => void; onSaved?: () => void }) {
+export function ArtViewer({ threadId, onClose, onSaved, readOnly: readOnlyProp }: { threadId: number; onClose: () => void; onSaved?: () => void; readOnly?: boolean }) {
   const utils = trpc.useUtils();
   // Visualizador só olha: sem editar arte nem legenda.
-  const readOnly = useViewerAccess();
+  const readOnly = useViewerAccess() || Boolean(readOnlyProp);
   const task = trpc.agents.task.useQuery({ threadId }, { refetchOnWindowFocus: false });
   const [editingCaption, setEditingCaption] = useState(false);
   // O editor de arte abre em tela cheia fora da janela; a janela some enquanto ele está aberto.

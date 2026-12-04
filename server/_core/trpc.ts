@@ -98,6 +98,8 @@ const LIMITED_ALLOWED_PATHS = new Set([
   // Ver e editar as artes liberadas para a pessoa (users.allowedThreads), com a legenda.
   // Desde 24/11/2026 a conta restrita não usa mais Planejamento nem Calendário.
   "agents.task", "agents.artSource", "agents.saveArt", "agents.undoArtEdit", "agents.editCaption",
+  // Planejamento (desde 04/12/2026): ver os planos do mês, as pautas e as artes de cada pauta, só leitura.
+  "agents.tasks", "agents.planOutputs",
 ]);
 /** Rotas que recebem threadId: na conta restrita, só os conteúdos liberados (users.allowedThreads). */
 const LIMITED_THREAD_PATHS = new Set(["agents.task", "agents.artSource", "agents.saveArt", "agents.undoArtEdit", "agents.editCaption"]);
@@ -128,6 +130,14 @@ export function isViewerPathAllowed(path: string, type: string) {
   return type === "query" ? VIEWER_ALLOWED_QUERIES.has(path) : VIEWER_ALLOWED_MUTATIONS.has(path);
 }
 
+/** Plano do Planejamento ou arte ligada a uma pauta dele (o que a conta restrita pode ver no Planejamento). */
+async function isPlanContent(ownerId: number, threadId: number): Promise<boolean> {
+  if (!Number.isInteger(threadId)) return false;
+  const { getThread } = await import("../agents/store");
+  const t = await getThread(ownerId, threadId);
+  return Boolean(t && (t.agentSlug === "planejamento" || (t.taskInput as { planLink?: unknown } | null)?.planLink));
+}
+
 const requireUser = t.middleware(async opts => {
   const { ctx, next, path, type } = opts;
 
@@ -148,7 +158,9 @@ const requireUser = t.middleware(async opts => {
       const raw = (await opts.getRawInput().catch(() => null)) as { threadId?: unknown } | null;
       const allowed = (ctx.actualUser as { allowedThreads?: number[] | null }).allowedThreads ?? [];
       if (!allowed.includes(Number(raw?.threadId))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Esta arte não está liberada para o seu acesso." });
+        // Fora das artes liberadas: só LER um plano do Planejamento ou uma arte de pauta (sem editar).
+        const readable = path === "agents.task" && (await isPlanContent(ctx.user!.id, Number(raw?.threadId)));
+        if (!readable) throw new TRPCError({ code: "FORBIDDEN", message: "Esta arte não está liberada para o seu acesso." });
       }
     }
   }

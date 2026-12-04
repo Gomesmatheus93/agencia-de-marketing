@@ -70,7 +70,7 @@ export default function Planning() {
   // Conta restrita: só vê e edita a pauta (sem gerar, refazer, criar arte ou enviar ao calendário).
   const isLimited = useLimitedAccess();
   // Visualizador: nem editar nem mover pauta.
-  const isViewer = useViewerAccess();
+  const isViewer = useViewerAccess() || isLimited;
   const [startDate, setStartDate] = useState(nextMonday);
   const [period, setPeriod] = useState<"semana" | "mes">("semana");
   const [postsPerWeek, setPostsPerWeek] = useState(5);
@@ -357,7 +357,7 @@ export default function Planning() {
           )}
         </DialogContent>
       </Dialog>
-      {viewing !== null && <ArtViewer threadId={viewing} onClose={() => setViewing(null)} />}
+      {viewing !== null && <ArtViewer readOnly={isLimited} threadId={viewing} onClose={() => setViewing(null)} />}
       {editing && (
         <PlanItemEditor
           item={editing.item}

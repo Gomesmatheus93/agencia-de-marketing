@@ -56,8 +56,8 @@ import UpgradeModal from "@/components/UpgradeModal";
 // Menu na ordem em que o trabalho da agência acontece: agentes → planejar →
 // criar → publicar → medir.
 // Conta restrita (accountType "limited"): só o Dashboard (e o próprio perfil); as artes liberadas abrem nele.
-const LIMITED_MODULES = new Set(["dashboard"]);
-const LIMITED_PATHS = new Set(["/dashboard", "/dashboard/perfil", "/dashboard/security"]);
+const LIMITED_MODULES = new Set(["dashboard", "planning"]);
+const LIMITED_PATHS = new Set(["/dashboard", "/dashboard/planejamento", "/dashboard/perfil", "/dashboard/security"]);
 // Visualizador (accountType "viewer", desde 25/11/2026): só olhar os posts.
 const VIEWER_MODULES = new Set(["dashboard", "planning", "calendar", "historico", "ctas"]);
 const VIEWER_PATHS = new Set(["/dashboard", "/dashboard/planejamento", "/dashboard/calendar", "/dashboard/historico", "/dashboard/ctas"]);
