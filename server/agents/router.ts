@@ -310,6 +310,18 @@ export const agentsRouter = router({
       return { imageUrl: node.imageUrl };
     }),
 
+  /** Renderiza o SVG do editor sem salvar nada, para o botão "Baixar PNG" do estúdio. */
+  renderArtPreview: protectedProcedure
+    .input(z.object({ svg: z.string().min(20).max(1_500_000) }))
+    .mutation(async ({ input }) => {
+      try {
+        const png = await renderDesign(input.svg, formatOf(input.svg));
+        return { dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+      } catch (e) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof DesignError ? e.message : "Não consegui desenhar a arte." });
+      }
+    }),
+
   /** Edição manual da legenda e das hashtags de um carrossel ou post. */
   editCaption: protectedProcedure
     .input(z.object({ threadId: z.number().int(), caption: z.string().trim().min(1).max(2200), hashtags: z.array(z.string().trim().min(2).max(60)).max(30) }))

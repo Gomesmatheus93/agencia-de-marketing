@@ -1470,11 +1470,10 @@ const brancoRodape = (H: number, h = 78) => {
     `<g transform="translate(${W / 2 - 300 * s} ${y + 24 * s}) scale(${s})"><rect x="0" y="0" width="34" height="34" rx="11" fill="none" stroke="#fff" stroke-width="3.6"/><circle cx="17" cy="17" r="8.5" fill="none" stroke="#fff" stroke-width="3.6"/><circle cx="26" cy="8" r="2.6" fill="#fff"/>${T(48, 27, 28, 600, "#fff", "@alleenergia")}` +
     `<g transform="translate(310 0)"><path d="M3 32 L0 35 L1 28 A17 17 0 1 1 7 32 Z" fill="none" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/><path d="M9 9 q-3 0 -3 4 q1 8 13 14 q4 1 5 -2 l1 -3 l-5 -3 l-3 2 q-5 -2 -7 -7 l2 -3 l-3 -5 z" fill="#fff"/>${T(46, 27, 28, 600, "#fff", "(12) 95369-7411")}</g></g>`;
 };
-/** Caixa laranja "ACESSO LIBERADO!" com a seta, como no post de 25/11. */
+/** Caixa laranja "ACESSO LIBERADO!" (sem seta: pedido da equipe em 07/12/2026). */
 const brancoSelo = (cx: number, y: number, text: string, size = 60) => {
   const w = Math.max(320, text.length * size * 0.42 + 90), h = size * 1.65;
-  return `<g filter="url(#bSombra)"><rect x="${cx - w / 2}" y="${y}" width="${w}" height="${h}" rx="18" fill="${B_OR}"/></g>${BB(cx, y + size * 0.98, size, "#fff", text)}` +
-    `<path d="M${cx - 80} ${y + h - 18} H${cx + 80}" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M${cx + 70} ${y + h - 25} L${cx + 82} ${y + h - 18} L${cx + 70} ${y + h - 11}" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<g filter="url(#bSombra)"><rect x="${cx - w / 2}" y="${y}" width="${w}" height="${h}" rx="18" fill="${B_OR}"/></g>${BB(cx, y + size * 0.98, size, "#fff", text)}`;
 };
 /** Card branco do QR com a chamada em cima e o apoio embaixo. */
 const brancoQr = (x: number, y: number, size: number, label: string, sub: string, labelSize = 46) => {

@@ -193,7 +193,7 @@ combina com a Alle. Use `<image href="alle:icone-<nome>" …/>` mantendo a propo
 | `escudo` | 288×330 | | `chave` | 297×204 | | `megafone` | 319×335 |
 | `foguete` | 282×287 | | `estrela` | 303×309 | | `alvo` | 362×297 |
 | `halter` | 349×271 | | `joinha` | 366×307 | | `coracao` | 326×324 |
-| `grafico` | 311×329 | | `documento` | 338×336 | | | |
+| `grafico` | 311×329 | | `documento` | 338×336 | | `qr-code` | 301×330 |
 
 - Tamanho: até ~380 px de altura (o original tem 400 px); um ícone grande em destaque e 1 ou 2 menores
   flutuando (girados ±10°) ficam bonitos. Uma sombra elíptica suave embaixo dá chão ao objeto.
@@ -280,7 +280,7 @@ post real em collab com a @allpfit:
 - **Card 2:** laranja sólido, cantos arredondados, "E O MELHOR:" em 900 e os
   benefícios em 600 (sem obras, mesma distribuidora, quem tem direito).
 - **Rodapé à esquerda:** selo escuro "ENERGIA DIGITAL" com o raio, o CTA em
-  800 e uma seta branca para a direita (em carrossel, ela indica deslizar).
+  800, sem seta (veja "Botões sem seta" abaixo).
 - Ressalva do 35% sempre que o percentual aparecer, pequena, no rodapé.
 - Texto nunca em cima do rosto da pessoa: mova a pessoa para a direita.
 - **Texto e CTA:** siga a seção "Comunicação da parceria Alle Energia + Allp Fit" do estrategia.md: vantagem exclusiva esperando pelo aluno, sem afirmar que ele já tem o desconto e sem tom promocional; varie o CTA usando o banco de CTAs de lá.
@@ -292,6 +292,9 @@ post real em collab com a @allpfit:
   branco do Instagram com @alleenergia e o do WhatsApp com (12) 95369-7411 (já vêm no `alle:fundo-branco` e no
   `skills/alle-design/fundo-branco.svg`); não tire esse rodapé.
 - **Último slide do carrossel sem a seta** de "arrasta": é o fechamento.
+- **Botões sem seta** (pedido da equipe em 07/12/2026): botão, pílula ou selo de CTA ("COMENTE VERÃO",
+  "CHAMA A ANE NO WHATSAPP", "ATIVE SEU BENEFÍCIO" etc.) leva só o texto centralizado. Não coloque
+  círculo com seta, chevron (›, >, →) nem traço com ponta de seta dentro, ao lado ou embaixo do botão.
 - Sobre fundo roxo, use o `alle:logo-branco` (a frase "autonomia e liberdade energética" já vem legível) ou o `alle:logo-branco-limpo` quando o logo for pequeno.
 - Desconto: **até 35% para PJ e até 15% para PF**. Para alunos da Allp Fit (em geral PF), não prometa 35%.
 
