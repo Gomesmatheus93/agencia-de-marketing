@@ -344,7 +344,7 @@ function StickerMock({ sticker }: { sticker: StoriesResult["frames"][number]["st
 
 function PhoneFrame({ frame, index, total }: { frame: StoriesResult["frames"][number]; index: number; total: number }) {
   return (
-    <div className="relative w-[230px] shrink-0 overflow-hidden rounded-[28px] border-[6px] border-neutral-900 bg-black shadow-xl" style={{ aspectRatio: "9 / 16" }}>
+    <div className="relative w-full overflow-hidden rounded-[28px] border-[6px] border-neutral-900 bg-black shadow-xl" style={{ aspectRatio: "9 / 16" }}>
       <img src={frame.imageUrl} alt={frame.onScreen} className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-x-2 top-2 flex gap-1">
         {Array.from({ length: total }).map((_, i) => <span key={i} className={cn("h-0.5 flex-1 rounded-full", i <= index ? "bg-white" : "bg-white/40")} />)}
@@ -406,9 +406,9 @@ export function CreateStories() {
             </Button>
           </div>
 
-          <section className="flex gap-5 overflow-x-auto pb-3">
+          <section className="grid grid-cols-2 gap-5 pb-3 md:grid-cols-4">
             {result.frames.map((f, i) => (
-              <div key={i} className="w-[230px] shrink-0 space-y-2">
+              <div key={i} className="min-w-0 space-y-2">
                 <PhoneFrame frame={f} index={i} total={result.frames.length} />
                 <div className="space-y-1.5 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -418,7 +418,6 @@ export function CreateStories() {
                   {f.replaceWithRealMedia && <p className="flex gap-1 rounded-md bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300"><Camera className="h-3.5 w-3.5 shrink-0" />Ideal: gravar foto ou vídeo real da equipe</p>}
                   {f.voiceover && <p><b>Falar:</b> {f.voiceover}</p>}
                   {f.sticker.type !== "nenhum" && f.sticker.prompt && <p><b>Figurinha:</b> {f.sticker.prompt}{f.sticker.options.length ? ` (${f.sticker.options.join(" / ")})` : ""}</p>}
-                  {f.notes && <p className="text-muted-foreground">{f.notes}</p>}
                   <div className="flex items-center gap-3">
                     <button className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => download(f.imageUrl, `story-${i + 1}.png`)}><Download className="h-3 w-3" />baixar</button>
                     {t.threadId && <ArtEditButton threadId={t.threadId} target={{ kind: "frame", index: i }} onSaved={() => t.refetch()} className="h-7 gap-1 px-2 text-xs" />}
