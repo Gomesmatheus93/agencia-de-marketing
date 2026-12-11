@@ -67,10 +67,11 @@ export default function Planning() {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const t = useAgentTask<Plan>("planejamento");
-  // Conta restrita: só vê e edita a pauta (sem gerar, refazer, criar arte ou enviar ao calendário).
+  // Conta restrita (desde 11/12/2026): gera o planejamento semanal e mensal, edita, move e
+  // refaz pautas, mas não cria arte nem envia ao calendário.
   const isLimited = useLimitedAccess();
-  // Visualizador: nem editar nem mover pauta.
-  const isViewer = useViewerAccess() || isLimited;
+  // Visualizador: só olha (nem gerar, editar ou mover pauta).
+  const isViewer = useViewerAccess();
   const [startDate, setStartDate] = useState(nextMonday);
   const [period, setPeriod] = useState<"semana" | "mes">("semana");
   const [postsPerWeek, setPostsPerWeek] = useState(5);
@@ -172,7 +173,7 @@ export default function Planning() {
             </div>
           </header>
 
-          {!isLimited && <Card>
+          {!isViewer && <Card>
             <CardContent className="grid gap-4 p-5 sm:grid-cols-2 sm:items-end lg:grid-cols-4 2xl:grid-cols-[repeat(4,minmax(0,170px))_1fr_auto]">
               <label className="space-y-1.5 text-sm"><span className="font-medium">Começa em</span><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
               <label className="space-y-1.5 text-sm"><span className="font-medium">Período</span>
@@ -218,7 +219,7 @@ export default function Planning() {
           {t.thread?.status === "failed" && <TaskError message={t.thread.lastError} />}
           {!t.thread && !t.running && (
             <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-              <CalendarRange className="mx-auto mb-3 h-8 w-8 text-primary/60" />{isLimited ? "Nenhum planejamento ainda." : "Nenhum planejamento ainda. Preencha acima e clique em Gerar planejamento."}
+              <CalendarRange className="mx-auto mb-3 h-8 w-8 text-primary/60" />{isViewer ? "Nenhum planejamento ainda." : "Nenhum planejamento ainda. Preencha acima e clique em Gerar planejamento."}
             </div>
           )}
 
@@ -320,7 +321,7 @@ export default function Planning() {
                             {sent.has(index) ? <span className="inline-flex items-center gap-1 text-emerald-600"><Check className="h-3 w-3" />no calendário</span> : isViewer ? null : (
                               <button className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline" onClick={() => setEditing({ index, item: { ...item } })}><Pencil className="h-3 w-3" />editar</button>
                             )}
-                            {!sent.has(index) && !isLimited && (
+                            {!sent.has(index) && !isViewer && (
                               <button className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline" onClick={() => setRedoing({ index, item })}><RefreshCw className="h-3 w-3" />refazer</button>
                             )}
                             {!isLimited && <button className="ml-auto inline-flex items-center gap-1 text-primary hover:underline" onClick={() => createWithAgent(item, index)}><MessageSquareText className="h-3 w-3" />{outputs.data?.[index]?.length ? "criar outra versão" : "criar com agente"}</button>}

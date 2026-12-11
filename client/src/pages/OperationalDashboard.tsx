@@ -388,7 +388,7 @@ export default function OperationalDashboard() {
           </section>
         </div>
       </main>
-      {viewing !== null && <ArtViewer threadId={viewing} onClose={() => setViewing(null)} />}
+      {viewing !== null && <ArtViewer threadId={viewing} readOnly={isLimited && !items.some((i) => i.output?.threadId === viewing && i.output.canEdit)} onClose={() => setViewing(null)} />}
       <Dialog open={playing !== null} onOpenChange={(o) => { if (!o) setPlaying(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-base">{playing?.title}</DialogTitle></DialogHeader>

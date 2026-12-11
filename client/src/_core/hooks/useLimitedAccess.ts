@@ -2,7 +2,8 @@ import { useAuth } from "./useAuth";
 
 // Contas que só olham. Aqui só escondemos os botões; quem bloqueia de verdade é o
 // servidor (isLimitedPathAllowed e isViewerPathAllowed em server/_core/trpc.ts).
-// - "limited" (Giovanna e Julio): só o Dashboard e as artes liberadas, que podem editar.
+// - "limited" (Giovanna e Julio): Dashboard, artes liberadas (podem editar) e Planejamento
+//   (desde 11/12/2026 geram o plano semanal e mensal, editam e refazem pautas).
 // - "viewer" (desde 25/11/2026): Dashboard, Planejamento, Calendário e Histórico, só visualizar.
 
 function useAccountType() {

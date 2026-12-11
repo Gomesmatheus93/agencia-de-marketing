@@ -49,10 +49,11 @@ export const dashboardRouter = router({
         dates.forEach((d) => covered.add(d));
       }
       items.sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
-      // Conta restrita: só as pautas cuja arte foi liberada para a pessoa, e sem a lista de postagens.
+      // Conta restrita (desde 11/12/2026): vê o planejamento inteiro da semana e do mês, como a equipe.
+      // As artes fora de users.allowedThreads abrem só para ver (isPlanContent em _core/trpc.ts).
       const limited = ctx.actualUser.accountType === "limited";
       const allowed = new Set((ctx.actualUser as { allowedThreads?: number[] | null }).allowedThreads ?? []);
-      const visible = limited ? items.filter((it) => it.output && allowed.has(it.output.threadId)) : items;
+      const visible = items.map((it) => ({ ...it, output: it.output ? { ...it.output, canEdit: !limited || allowed.has(it.output.threadId) } : null }));
 
       // Vídeos motion ligados às pautas (o mais novo de cada pauta), prontos.
       const mconn = await db.getDb();

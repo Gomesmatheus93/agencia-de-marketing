@@ -100,6 +100,9 @@ const LIMITED_ALLOWED_PATHS = new Set([
   "agents.task", "agents.artSource", "agents.saveArt", "agents.undoArtEdit", "agents.editCaption",
   // Planejamento (desde 04/12/2026): ver os planos do mês, as pautas e as artes de cada pauta, só leitura.
   "agents.tasks", "agents.planOutputs",
+  // Desde 11/12/2026: gerar o planejamento semanal e mensal, refazer e editar pautas
+  // (startTask só com agentSlug "planejamento"; as rotas de pauta já exigem um plano).
+  "agents.startTask", "agents.updatePlanItem", "agents.regeneratePlanItem",
 ]);
 /** Rotas que recebem threadId: na conta restrita, só os conteúdos liberados (users.allowedThreads). */
 const LIMITED_THREAD_PATHS = new Set(["agents.task", "agents.artSource", "agents.saveArt", "agents.undoArtEdit", "agents.editCaption"]);
@@ -153,6 +156,12 @@ const requireUser = t.middleware(async opts => {
   if (ctx.actualUser.accountType === "limited") {
     if (!isLimitedPathAllowed(path)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Este acesso permite só o Dashboard e as artes liberadas para você." });
+    }
+    if (path === "agents.startTask") {
+      const raw = (await opts.getRawInput().catch(() => null)) as { agentSlug?: unknown } | null;
+      if (raw?.agentSlug !== "planejamento") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Este acesso só pode gerar o planejamento." });
+      }
     }
     if (LIMITED_THREAD_PATHS.has(path)) {
       const raw = (await opts.getRawInput().catch(() => null)) as { threadId?: unknown } | null;
