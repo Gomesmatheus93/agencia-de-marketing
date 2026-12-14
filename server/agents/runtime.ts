@@ -7,6 +7,9 @@ import { TASKS, planContext, planItemSchema, type PlanResult, type TaskDefinitio
 import { OpenAIError, openaiStep } from "./openaiProvider";
 import { AGENT_TOOLS, executeTool, loadSkillText } from "./tools";
 
+/** Ferramentas que alteram dados da conta: fora das tarefas iniciadas por conta restrita. */
+const WRITE_TOOLS = new Set(["write_file"]);
+
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type ToolResult = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 
@@ -83,7 +86,10 @@ export async function runTurn(userId: number, threadId: number) {
     const system = await systemPrompt(agent);
     const task = thread.mode === "task" ? TASKS[thread.agentSlug] : undefined;
     if (thread.mode === "task" && !task) throw new Error(`O agente ${agent.name} não tem tarefa de tela.`);
-    const tools = task ? [...AGENT_TOOLS, submitTool(task)] : AGENT_TOOLS;
+    // Tarefa iniciada por conta restrita (startTask grava restrictedTools): sem gravar na memória da equipe.
+    const restricted = Boolean((thread.taskInput as { restrictedTools?: boolean } | null)?.restrictedTools);
+    const baseTools = restricted ? AGENT_TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : AGENT_TOOLS;
+    const tools = task ? [...baseTools, submitTool(task)] : baseTools;
     let delivered = Boolean(thread.result);
     const history = await store.listMessages(threadId);
     // Mensagens seguidas do mesmo papel (ex.: resultado de ferramenta gravado e
@@ -150,6 +156,9 @@ export async function runTurn(userId: number, threadId: number) {
             await store.setThreadResult(threadId, parsed.data as Record<string, unknown>);
             delivered = true;
             return { type: "tool_result" as const, tool_use_id: tool.id, content: "Resultado registrado." };
+          }
+          if (restricted && WRITE_TOOLS.has(tool.name)) {
+            return { type: "tool_result" as const, tool_use_id: tool.id, is_error: true, content: "Ferramenta indisponível nesta tarefa." };
           }
           const { content, isError } = await executeTool(userId, tool.name, tool.input);
           return { type: "tool_result", tool_use_id: tool.id, content, ...(isError ? { is_error: true } : {}) };

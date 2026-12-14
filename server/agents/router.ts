@@ -78,7 +78,12 @@ export const agentsRouter = router({
       const parsed = task.input.safeParse(input.input);
       if (!parsed.success) throw new TRPCError({ code: "BAD_REQUEST", message: parsed.error.issues[0]?.message ?? "Dados inválidos" });
       const thread = await store.createThread(ctx.user.id, task.agentSlug, task.title(parsed.data), {
-        input: { ...(parsed.data as Record<string, unknown>), ...(input.planLink ? { planLink: input.planLink } : {}) },
+        input: {
+          ...(parsed.data as Record<string, unknown>),
+          ...(input.planLink ? { planLink: input.planLink } : {}),
+          // Conta restrita: o agente roda sem as ferramentas que gravam (ver WRITE_TOOLS em runtime.ts).
+          ...(ctx.actualUser.accountType === "limited" ? { restrictedTools: true } : {}),
+        },
       });
       const context = task.context ? await task.context(ctx.user.id, parsed.data) : null;
       const brief = task.brief(parsed.data) + (context ? `\n\nDADOS DA CONTA:\n${context}` : "");
@@ -210,7 +215,10 @@ export const agentsRouter = router({
     .input(z.object({ threadId: z.number().int() }))
     .query(async ({ ctx, input }) => {
       const threads = await store.listPlanOutputs(ctx.user.id, input.threadId);
-      const out: Record<number, Array<{ threadId: number; agentSlug: string; title: string; status: string; images: string[]; total: number; videoUrl: string | null }>> = {};
+      const out: Record<number, Array<{ threadId: number; agentSlug: string; title: string; status: string; images: string[]; total: number; videoUrl: string | null; canEdit: boolean }>> = {};
+      // Conta restrita: só edita as artes liberadas para ela (users.allowedThreads); as outras abrem só para ver.
+      const limited = ctx.actualUser.accountType === "limited";
+      const allowed = new Set((ctx.actualUser as { allowedThreads?: number[] | null }).allowedThreads ?? []);
       for (const t of threads) {
         const index = Number((t.taskInput as { planLink?: { index?: number } } | null)?.planLink?.index);
         if (!Number.isInteger(index)) continue;
@@ -220,6 +228,7 @@ export const agentsRouter = router({
         (out[index] ??= []).push({
           threadId: t.id, agentSlug: t.agentSlug, title: r.title ?? t.title, status: t.status,
           images: arts.filter(Boolean).slice(0, 4), total: arts.length, videoUrl: video ? (video.editedUrl ?? video.url ?? null) : null,
+          canEdit: !limited || allowed.has(t.id),
         });
       }
       return out;

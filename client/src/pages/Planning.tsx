@@ -358,7 +358,7 @@ export default function Planning() {
           )}
         </DialogContent>
       </Dialog>
-      {viewing !== null && <ArtViewer readOnly={isLimited} threadId={viewing} onClose={() => setViewing(null)} />}
+      {viewing !== null && <ArtViewer readOnly={isLimited && !Object.values(outputs.data ?? {}).flat().some((o) => o.threadId === viewing && o.canEdit)} threadId={viewing} onClose={() => setViewing(null)} />}
       {editing && (
         <PlanItemEditor
           item={editing.item}

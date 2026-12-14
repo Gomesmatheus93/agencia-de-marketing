@@ -864,14 +864,12 @@ async function startServer() {
   registerOAuthRoutes(app);
   // Landing page — served at root; all files in landing/ (logo.png, favicon.ico, etc.)
   // are served at root-level URLs so relative paths in the HTML resolve correctly.
+  // Desde 14/12/2026 não há mais landing da agência: a raiz (e a antiga /demo) vai direto
+  // para o login. Os arquivos da pasta continuam servidos (logo, favicon, logo dos e-mails).
   const landingDir = path.join(process.cwd(), "landing");
-  app.use(express.static(landingDir));
-  app.use("/landing-assets", express.static(landingDir));
-  app.get("/demo", (_req, res) => {
-    res.sendFile(path.join(process.cwd(), "landing", "demo.html"), (err) => {
-      if (err) res.redirect("/app");
-    });
-  });
+  app.get(["/", "/index.html", "/demo", "/demo.html"], (_req, res) => res.redirect(302, "/app/login"));
+  app.use(express.static(landingDir, { index: false }));
+  app.use("/landing-assets", express.static(landingDir, { index: false }));
   // Renovação de sessão — rota dedicada (o cliente chama ao receber 401).
   // Fora do tRPC para não depender do formato de batch; ainda exige o header CSRF.
   app.post("/api/auth/refresh", csrfGuard(), async (req, res) => {
