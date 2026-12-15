@@ -14,6 +14,8 @@ import { findSvgForImage, formatOf, svgChangeSummary } from "./design/edit";
 import { editForReels } from "./video/reelsEdit";
 import { getHeyGenSubtitle } from "../_core/heyGenAvatarAgent";
 import { buildScheduledInstagramCarouselMetadata, publishInstagramSocialPost } from "../_core/instagramSocialPostPublisher";
+import { and, desc, eq, like } from "drizzle-orm";
+import { socialPosts } from "../../drizzle/schema";
 
 const filePath = z.string().regex(/^[a-z0-9][a-z0-9_\-./]{0,99}\.(md|txt|tsv|json)$/i).refine((p) => !p.includes(".."));
 
@@ -209,6 +211,52 @@ export const agentsRouter = router({
         return { status: "published" as const };
       }
       return { status: "scheduled" as const, scheduledAt };
+    }),
+
+  /** Publica agora (when = null) ou agenda um quadro dos stories (desde 15/12/2026). */
+  publishStoryFrame: protectedProcedure
+    .input(z.object({ threadId: z.number().int(), index: z.number().int().min(0), when: z.string().datetime().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const thread = await ownThread(ctx.user.id, input.threadId);
+      const r = thread.result as { title?: string; frames?: Array<{ imageUrl?: string; onScreen?: string }> } | null;
+      const frame = r?.frames?.[input.index];
+      if (thread.agentSlug !== "stories" || !frame?.imageUrl) throw new TRPCError({ code: "BAD_REQUEST", message: "Quadro do story não encontrado." });
+      const scheduledAt = input.when ? new Date(input.when) : undefined;
+      if (scheduledAt && scheduledAt.getTime() <= Date.now() + 60_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Escolha um horário no futuro." });
+      const title = `Story · ${(frame.onScreen ?? r?.title ?? "Story").split("\n")[0]}`.slice(0, 255);
+      const post = await db.saveSocialPost(ctx.user.id, {
+        channel: "instagram", title, content: title, imageUrl: frame.imageUrl,
+        metadata: JSON.stringify({ kind: "instagram_story", storyThreadId: thread.id, frameIndex: input.index }),
+        scheduledAt,
+      });
+      if (scheduledAt) return { status: "scheduled" as const, scheduledAt };
+      try {
+        const { result } = await publishInstagramSocialPost(post);
+        await db.updateSocialPost(post.id, ctx.user.id, { status: "published", publishedAt: new Date(), igMediaId: result.mediaId ?? null, errorMessage: null });
+        return { status: "published" as const };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await db.updateSocialPost(post.id, ctx.user.id, { status: "failed", errorMessage: msg.slice(0, 1000) });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: msg });
+      }
+    }),
+
+  /** Postagens (agendadas ou feitas) de cada quadro de uma thread de stories. */
+  storyFramePosts: protectedProcedure
+    .input(z.object({ threadId: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const conn = await db.getDb();
+      if (!conn) return {} as Record<number, { status: string; scheduledAt: Date | null; publishedAt: Date | null }>;
+      const rows = await conn.select({ metadata: socialPosts.metadata, status: socialPosts.status, scheduledAt: socialPosts.scheduledAt, publishedAt: socialPosts.publishedAt })
+        .from(socialPosts).where(and(eq(socialPosts.userId, ctx.user.id), like(socialPosts.metadata, `%"storyThreadId":${input.threadId},%`))).orderBy(desc(socialPosts.id));
+      const out: Record<number, { status: string; scheduledAt: Date | null; publishedAt: Date | null }> = {};
+      for (const row of rows) {
+        try {
+          const m = JSON.parse(row.metadata ?? "{}") as { frameIndex?: number };
+          if (Number.isInteger(m.frameIndex) && !out[m.frameIndex!]) out[m.frameIndex!] = { status: row.status, scheduledAt: row.scheduledAt, publishedAt: row.publishedAt };
+        } catch { /* metadata inválida */ }
+      }
+      return out;
     }),
 
   planOutputs: protectedProcedure

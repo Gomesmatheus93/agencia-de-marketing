@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { MUSIC_LIBRARY, MUSIC_LICENSE_NOTE, MUSIC_MOODS, musicById, type MusicMood } from "@shared/musicLibrary";
 import { cn } from "@/lib/utils";
-import { Bot, Camera, Clapperboard, Copy, Download, GalleryHorizontal, ImageIcon, Loader2, Pencil, Smartphone, Sparkles, Video } from "lucide-react";
+import { Bot, CalendarClock, Camera, Clapperboard, Copy, Download, GalleryHorizontal, ImageIcon, Loader2, Pencil, Send, Smartphone, Sparkles, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -354,7 +354,7 @@ function PhoneFrame({ frame, index, total }: { frame: StoriesResult["frames"][nu
         <span className="text-[9px] font-semibold text-white drop-shadow">alleenergia</span>
       </div>
       {frame.sticker.type !== "nenhum" && (
-        // Faixa y=1150–1480 de 1920 (STORY_STICKER_ZONE no servidor).
+        // Só stories antigos: faixa y=1150–1480 de 1920. Os novos saem sem figurinha.
         <div className="absolute inset-x-0 flex items-center justify-center" style={{ top: `${(1150 / 1920) * 100}%`, height: `${(330 / 1920) * 100}%` }}>
           <div className="w-full"><StickerMock sticker={frame.sticker} /></div>
         </div>
@@ -373,8 +373,10 @@ export function CreateStories() {
   const [notes, setNotes] = useState("");
   const result = t.result;
 
+  // Postagem de cada quadro (agendado ou publicado), para mostrar embaixo do story.
+  const framePosts = trpc.agents.storyFramePosts.useQuery({ threadId: t.threadId ?? 0 }, { enabled: Boolean(t.threadId) });
   return (
-    <Shell active="agentStories" agentLabel="Agente de Stories" title="Criar stories" description="O agente monta a sequência do dia pela skill de stories, desenha cada quadro em 1080×1920 no visual da Alle e diz qual figurinha usar e onde. A prévia mostra como fica no celular.">
+    <Shell active="agentStories" agentLabel="Agente de Stories" title="Criar stories" description="O agente monta a sequência do dia pela skill de stories, desenha cada quadro em 1080×1920 no visual da Alle, sem figurinha (a resposta vem pelo Direct). A prévia mostra como fica no celular.">
       <Card><CardContent className="space-y-4 p-5">
         <div className="flex items-start justify-between gap-3"><p className="font-semibold">Tema do dia</p><TaskHistory tasks={t.tasks} threadId={t.threadId} onSelect={t.setThreadId} /></div>
         <Textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Ex.: a conta de outubro chegou mais cara — descobrir quem levou susto e puxar conversa no Direct" />
@@ -410,18 +412,19 @@ export function CreateStories() {
             {result.frames.map((f, i) => (
               <div key={i} className="min-w-0 space-y-2">
                 <PhoneFrame frame={f} index={i} total={result.frames.length} />
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="space-y-1.5 text-center text-xs">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <Badge variant="outline">{i + 1}. {ROLE_LABEL[f.role]}</Badge>
                     {f.sticker.type !== "nenhum" && <Badge variant="outline" className="border-primary/30 text-primary">{STICKER_LABEL[f.sticker.type]}</Badge>}
                   </div>
-                  {f.replaceWithRealMedia && <p className="flex gap-1 rounded-md bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300"><Camera className="h-3.5 w-3.5 shrink-0" />Ideal: gravar foto ou vídeo real da equipe</p>}
+                  {f.replaceWithRealMedia && <p className="flex justify-center gap-1 rounded-md bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300"><Camera className="h-3.5 w-3.5 shrink-0" />Ideal: gravar foto ou vídeo real da equipe</p>}
                   {f.voiceover && <p><b>Falar:</b> {f.voiceover}</p>}
                   {f.sticker.type !== "nenhum" && f.sticker.prompt && <p><b>Figurinha:</b> {f.sticker.prompt}{f.sticker.options.length ? ` (${f.sticker.options.join(" / ")})` : ""}</p>}
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-center gap-3">
                     <button className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => download(f.imageUrl, `story-${i + 1}.png`)}><Download className="h-3 w-3" />baixar</button>
                     {t.threadId && <ArtEditButton threadId={t.threadId} target={{ kind: "frame", index: i }} onSaved={() => t.refetch()} className="h-7 gap-1 px-2 text-xs" />}
                   </div>
+                  {t.threadId && <StoryPostButtons threadId={t.threadId} index={i} state={framePosts.data?.[i]} onDone={() => framePosts.refetch()} />}
                 </div>
               </div>
             ))}
@@ -648,6 +651,45 @@ function ReelsEditPanel({ threadId, index, video, defaultHook, onDone }: { threa
         {edit.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
         {edit.isPending ? (dynamic ? "Editando… (2 a 4 min)" : "Editando… (1 a 3 min)") : video.editedUrl ? "Editar de novo" : "Editar para Reels"}
       </Button>
+    </div>
+  );
+}
+
+/** Postar agora ou programar um quadro dos stories no Instagram. */
+function StoryPostButtons({ threadId, index, state, onDone }: { threadId: number; index: number; state?: { status: string; scheduledAt: string | Date | null; publishedAt: string | Date | null }; onDone: () => void }) {
+  const [picking, setPicking] = useState(false);
+  const [when, setWhen] = useState("");
+  const post = trpc.agents.publishStoryFrame.useMutation({
+    onSuccess: (r) => { toast.success(r.status === "published" ? "Story publicado no Instagram!" : "Story programado! Ele aparece em Postagens."); setPicking(false); setWhen(""); onDone(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const fmt = (d: string | Date) => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="space-y-1.5 pt-1">
+      {state?.status === "published" && state.publishedAt && <p className="text-[11px] font-medium text-emerald-600">Publicado em {fmt(state.publishedAt)}</p>}
+      {state?.status === "scheduled" && state.scheduledAt && <p className="text-[11px] font-medium text-blue-600">Programado para {fmt(state.scheduledAt)}</p>}
+      {state?.status === "failed" && <p className="text-[11px] font-medium text-red-600">A última tentativa falhou</p>}
+      {picking ? (
+        <div className="space-y-1.5">
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="h-8 w-full rounded-md border bg-background px-2 text-xs" />
+          <div className="flex gap-1.5">
+            <Button size="sm" className="h-7 flex-1 text-xs" disabled={!when || post.isPending} onClick={() => post.mutate({ threadId, index, when: new Date(when).toISOString() })}>
+              {post.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Confirmar"}
+            </Button>
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPicking(false)}>Cancelar</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-1.5">
+          <Button size="sm" className="h-7 flex-1 gap-1 text-xs" disabled={post.isPending}
+            onClick={() => { if (confirm("Publicar este story agora no Instagram?")) post.mutate({ threadId, index, when: null }); }}>
+            {post.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}Postar
+          </Button>
+          <Button size="sm" variant="outline" className="h-7 flex-1 gap-1 text-xs" onClick={() => setPicking(true)}>
+            <CalendarClock className="h-3 w-3" />Programar
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

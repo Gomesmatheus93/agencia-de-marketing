@@ -77,7 +77,13 @@ type Post = {
   status: PostStatus;
   errorMessage: string | null;
   createdAt: Date;
+  metadata?: string | null;
 };
+
+/** Post marcado para o story (metadata.kind "instagram_story"). */
+function isStoryPost(post: Pick<Post, "metadata">) {
+  try { return (JSON.parse(post.metadata ?? "{}") as { kind?: string }).kind === "instagram_story"; } catch { return false; }
+}
 
 const channelConfig: Record<Channel, {
   label: string;
@@ -120,6 +126,7 @@ export default function Posts() {
   const [previewPost, setPreviewPost] = useState<Post | null>(null);
 
   // Create form state
+  const [formTarget, setFormTarget] = useState<"feed" | "story">("feed");
   const [formTitle, setFormTitle] = useState("");
   const [formContent, setFormContent] = useState("");
   const [formScheduledAt, setFormScheduledAt] = useState("");
@@ -191,6 +198,7 @@ export default function Posts() {
   });
 
   const resetForm = () => {
+    setFormTarget("feed");
     setFormTitle("");
     setFormContent("");
     setFormScheduledAt("");
@@ -304,18 +312,21 @@ export default function Posts() {
   };
 
   const handleCreate = () => {
-    if (!formContent.trim()) { toast.error("O conteúdo é obrigatório"); return; }
-    if (!commentAutomationReady(formAutomation)) { toast.error("Preencha a palavra-chave, a resposta pública e a primeira mensagem da automação."); return; }
+    const isStory = formTarget === "story";
+    if (!isStory && !formContent.trim()) { toast.error("O conteúdo é obrigatório"); return; }
+    if (isStory && !formImageUrls.some(Boolean)) { toast.error("Para o story, adicione uma imagem ou vídeo."); return; }
+    if (!isStory && !commentAutomationReady(formAutomation)) { toast.error("Preencha a palavra-chave, a resposta pública e a primeira mensagem da automação."); return; }
     const imageUrls = formImageUrls.filter(Boolean);
     createMutation.mutate({
       channel: activeChannel,
+      target: formTarget,
       title: formTitle || undefined,
       content: formContent,
       scheduledAt: formScheduledAt || undefined,
       imageUrl: imageUrls[0] || undefined,
       extraImageUrls: imageUrls.slice(1),
-      collaborators: formCollaborators,
-      commentAutomation: formAutomation ?? undefined,
+      collaborators: isStory ? [] : formCollaborators,
+      commentAutomation: isStory ? undefined : formAutomation ?? undefined,
     });
   };
 
@@ -451,6 +462,9 @@ export default function Posts() {
                           <StatusIcon className="w-3 h-3" />
                           {statusConfig[post.status].label}
                         </span>
+                        <span className={cn("text-[11px] font-medium px-2 py-0.5 rounded-full", isStoryPost(post) ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-primary/10 text-primary")}>
+                          {isStoryPost(post) ? "Story" : "Feed"}
+                        </span>
                         {post.scheduledAt && (
                           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                             <Clock className="w-3 h-3" />
@@ -568,6 +582,24 @@ export default function Posts() {
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto px-8 py-6">
+              {activeChannel === "instagram" && (
+                <div className="mb-6 flex flex-wrap items-center gap-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Postar no</p>
+                  <div role="radiogroup" aria-label="Onde postar" className="inline-flex rounded-full border bg-card p-1">
+                    {([["feed", "Feed"], ["story", "Story"]] as const).map(([v, label]) => (
+                      <button key={v} type="button" role="radio" aria-checked={formTarget === v} onClick={() => setFormTarget(v)}
+                        className={cn("rounded-full px-5 py-1.5 text-sm font-medium transition", formTarget === v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {formTarget === "story"
+                      ? "Cada imagem ou vídeo vira um story, na ordem. Use mídia em pé (9:16). O story não mostra legenda."
+                      : "Uma mídia vira post; várias viram carrossel."}
+                  </p>
+                </div>
+              )}
               <div className={cn("flex gap-7", cfg.supportsImage ? "flex-col md:flex-row" : "flex-col")}>
                 {/* Left — media upload */}
                 {cfg.supportsImage && (
@@ -662,7 +694,7 @@ export default function Posts() {
                   <div className="flex-1 flex flex-col">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {cfg.captionLabel} <span className="text-destructive">*</span>
+                        {formTarget === "story" ? <>Anotação <span className="normal-case font-normal text-muted-foreground/60">(opcional, não aparece no story)</span></> : <>{cfg.captionLabel} <span className="text-destructive">*</span></>}
                       </label>
                       {cfg.supportsImage && formImageUrls[0] && formMediaTypes[0] === "image" && (
                         <button
@@ -702,8 +734,10 @@ export default function Posts() {
                     </p>
                   </div>
 
-                  <CollaboratorsInput value={formCollaborators} onChange={setFormCollaborators} />
-                  <CommentAutomationFields value={formAutomation} onChange={setFormAutomation} />
+                  {formTarget === "feed" && <>
+                    <CollaboratorsInput value={formCollaborators} onChange={setFormCollaborators} />
+                    <CommentAutomationFields value={formAutomation} onChange={setFormAutomation} />
+                  </>}
 
                   {/* Schedule */}
                   <div>
@@ -734,7 +768,7 @@ export default function Posts() {
               <Button
                 onClick={handleCreate}
                 disabled={
-                  !formContent.trim() ||
+                  (formTarget === "feed" ? !formContent.trim() : !formImageUrls.some(Boolean)) ||
                   createMutation.isPending ||
                   uploadingIdx !== null
                 }
@@ -753,12 +787,12 @@ export default function Posts() {
                 ) : formScheduledAt ? (
                   <>
                     <Calendar className="h-4 w-4" />
-                    Agendar post
+                    {formTarget === "story" ? "Agendar story" : "Agendar post"}
                   </>
                 ) : (
                   <>
                     <Check className="h-4 w-4" />
-                    Salvar post
+                    {formTarget === "story" ? "Salvar story" : "Salvar post"}
                   </>
                 )}
               </Button>

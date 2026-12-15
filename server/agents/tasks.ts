@@ -98,7 +98,7 @@ const planInput = z.object({
 const PLAN_GOALS = {
   vendas: "VENDAS. A maioria das pautas tem intenção comercial clara. Varie a forma de vender: oferta direta (o que é, como contratar), prova (caso real, depoimento, antes e depois), quebra de objeção, comparação e educação que termina na oferta. Nunca duas ofertas secas seguidas. Todo post termina com um CTA comercial único.",
   equilibrado: "EQUILIBRADO. Metade das pautas vende (oferta, prova, objeção) e metade constrói confiança e alcance (educação, opinião, bastidores), sempre com CTA.",
-  engajamento: "ENGAJAMENTO. O objetivo é aumentar comentários, salvamentos, compartilhamentos e conversas (é o que a auditoria mede e o que destrava o alcance). Ataque os pontos fracos que a auditoria e a análise de marca apontaram e repita o que funcionou nelas (formato, tema, tipo de gancho). Cada pauta precisa de um motivo concreto para interagir: pergunta específica, palavra-chave para comentar, conteúdo salvável (lista, passo a passo, comparação), algo para mandar a alguém. Stories diários com enquete ou caixa de perguntas. Responder os comentários na primeira hora faz parte do plano. Mantenha 1 ou 2 pautas comerciais, com o CTA também pedindo interação.",
+  engajamento: "ENGAJAMENTO. O objetivo é aumentar comentários, salvamentos, compartilhamentos e conversas (é o que a auditoria mede e o que destrava o alcance). Ataque os pontos fracos que a auditoria e a análise de marca apontaram e repita o que funcionou nelas (formato, tema, tipo de gancho). Cada pauta precisa de um motivo concreto para interagir: pergunta específica, palavra-chave para comentar, conteúdo salvável (lista, passo a passo, comparação), algo para mandar a alguém. Stories diários com uma pergunta para responder no Direct (sem figurinha). Responder os comentários na primeira hora faz parte do plano. Mantenha 1 ou 2 pautas comerciais, com o CTA também pedindo interação.",
   alcance: "ALCANCE E AUTORIDADE. Prioridade é chegar em quem ainda não segue a Alle (Reels educativos e de opinião), com 1 ou 2 pautas comerciais no período para não perder a venda.",
 } as const;
 
@@ -337,9 +337,6 @@ const storiesInput = z.object({
   notes: z.string().trim().max(3000).optional(),
 });
 
-// Área onde a figurinha entra no app (a arte deixa esse espaço livre).
-export const STORY_STICKER_ZONE = { top: 1150, bottom: 1480 };
-
 const storiesResult = z.object({
   title: z.string(),
   goal: z.string().describe("O objetivo da sequência em uma frase (ex.: puxar conversa no Direct sobre a conta de luz)."),
@@ -349,10 +346,11 @@ const storiesResult = z.object({
     onScreen: z.string().describe("O texto que está na arte."),
     voiceover: z.string().nullable().describe("O que falar, se o quadro for gravado em vídeo; null se for só imagem."),
     sticker: z.object({
-      type: z.enum(["nenhum", "enquete", "caixa_de_perguntas", "quiz", "slider", "link", "contagem"]),
-      prompt: z.string().nullable().describe("O texto da figurinha (pergunta, título)."),
-      options: z.array(z.string()).max(4).describe("Opções da enquete/quiz; vazio para os outros tipos."),
-    }),
+      // Sem figurinha: a API do Instagram não coloca figurinhas e o story é publicado direto pelo sistema.
+      type: z.enum(["nenhum"]),
+      prompt: z.null(),
+      options: z.array(z.string()).max(0),
+    }).describe('Sempre {"type":"nenhum","prompt":null,"options":[]}.'),
     replaceWithRealMedia: z.boolean().describe("true quando o ideal é a equipe trocar a arte por foto/vídeo real (rosto ou mão)."),
     notes: z.string().nullable(),
   })).min(1).max(7),
@@ -371,11 +369,11 @@ export const storiesTask: TaskDefinition<typeof storiesInput, typeof storiesResu
 TAREFA: ${i.frames === 1 ? "criar UM story avulso da Alle Energia, com a arte pronta" : "criar a sequência de stories do dia da Alle Energia, com as artes prontas"}.
 - Tema: ${i.topic}
 ${i.frames === 1
-  ? `- EXATAMENTE 1 quadro (role "unico"). Ele precisa funcionar sozinho: gancho no topo, uma ideia só e a chamada para ação no mesmo quadro (ex.: "Comenta ENERGIA" ou responder na figurinha). Use no máximo UMA figurinha, se ajudar a puxar conversa. Fale com "você".`
-  : `- ${i.frames} quadros, seguindo a sua skill (abertura, conteúdo, pergunta com UMA figurinha no 4º quadro ou antes, fechamento). Fale com "você", uma ideia por quadro.`}
+  ? `- EXATAMENTE 1 quadro (role "unico"). Ele precisa funcionar sozinho: gancho no topo, uma ideia só e a chamada para ação no mesmo quadro (ex.: "Responda este story com QUERO"). Fale com "você".`
+  : `- ${i.frames} quadros, seguindo a sua skill (abertura, conteúdo, pergunta no 4º quadro ou antes, fechamento), mas SEM figurinha. Fale com "você", uma ideia por quadro.`}
 - Leia a memória (voice.md, plan.md) e a identidade da marca. Humanize os textos (ig-human).
 - Carregue a skill alle-design e desenhe cada quadro com render_design no formato story_9x16 (texto entre y=250 e y=1600). Na abertura, prefira foto de pessoa ou mão (search_photos) e marque replaceWithRealMedia=true quando o ideal for a equipe gravar a cena real.
-- Figurinhas interativas são colocadas no app do Instagram: NÃO desenhe a figurinha. No quadro com figurinha, deixe livre a faixa de y=${STORY_STICKER_ZONE.top} a y=${STORY_STICKER_ZONE.bottom} (nada de texto ou elemento importante ali) e descreva a figurinha em "sticker".
+- SEM FIGURINHAS: os stories são publicados direto pelo sistema e a API do Instagram não coloca enquete, caixa de perguntas, quiz, slider nem link. Nunca escreva "vote", "clique no link", "arraste" ou "responda na figurinha". A interação é sempre por resposta ao story (Direct): ex. "Responda este story com QUERO", "Responda com SIM ou AINDA NÃO", "Responda com a letra certa". Se o quadro for uma pergunta, DESENHE as opções na própria arte (pílulas, alternativas A/B/C, régua de 0 a 100) e peça a resposta no Direct. Em "sticker", use sempre {"type":"nenhum","prompt":null,"options":[]}.
 - Em imageUrl, use exatamente a ARTE_URL de cada quadro, na ordem.
 ${CTA_RULE_PIECE}
 ${i.notes ? `\nOBSERVAÇÕES DA EQUIPE: ${i.notes}` : ""}`,

@@ -103,9 +103,9 @@ export const AGENTS: AgentDefinition[] = [
     slug: "stories",
     name: "Agente de Stories",
     role: "Sequência diária",
-    description: "Escreve a sequência de stories do dia, com qual figurinha usar em cada quadro e o funil para o Direct.",
+    description: "Escreve a sequência de stories do dia, sem figurinha, com a pergunta na própria arte e o funil para o Direct.",
     skill: "ig-story",
-    starters: ["Monte os stories de hoje da Alle", "Crie uma sequência de stories com enquete sobre a conta de luz"],
+    starters: ["Monte os stories de hoje da Alle", "Crie uma sequência de stories com uma pergunta sobre a conta de luz"],
   },
   {
     slug: "pesquisa-viral",

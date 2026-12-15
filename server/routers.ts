@@ -3026,8 +3026,10 @@ const postsRouter = router({
       z
         .object({
           channel: z.enum(["instagram"]),
+          // Onde publicar no Instagram: feed (padrão) ou story (desde 15/12/2026).
+          target: z.enum(["feed", "story"]).default("feed"),
           title: z.string().optional(),
-          content: z.string().min(1),
+          content: z.string(),
           imageUrl: z
             .string()
             .refine(
@@ -3045,6 +3047,13 @@ const postsRouter = router({
           commentAutomation: scheduledCommentAutomationSchema,
         })
         .superRefine((value, ctx) => {
+          // Story não mostra legenda: só o feed exige texto.
+          if (value.target === "feed" && !value.content.trim()) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["content"], message: "O conteúdo é obrigatório." });
+          }
+          if (value.target === "story" && !value.imageUrl?.trim()) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["imageUrl"], message: "Para o story, adicione uma imagem ou vídeo." });
+          }
           if (value.channel === "instagram" && value.scheduledAt && !value.imageUrl?.trim()) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
@@ -3055,7 +3064,7 @@ const postsRouter = router({
         })
     )
     .mutation(async ({ ctx, input }) => {
-      const { scheduledAt: scheduledAtInput, extraImageUrls, collaborators, commentAutomation, ...data } = input;
+      const { scheduledAt: scheduledAtInput, extraImageUrls, collaborators, commentAutomation, target, ...data } = input;
 
       // Trial users: only Instagram posts, 1 per day. Non-Instagram channels require paid plan.
       if (input.channel !== 'instagram') {
@@ -3079,6 +3088,27 @@ const postsRouter = router({
       let imageUrl = data.imageUrl;
       if (imageUrl?.startsWith("data:")) {
         imageUrl = await persistSingleCarouselImage({ userId: ctx.user.id, imageDataUrl: imageUrl });
+      }
+
+      // Story: cada mídia vira um story (na ordem), com a mesma data. Sem colaboradores nem automação.
+      if (target === "story") {
+        const media = [imageUrl, ...(extraImageUrls ?? [])].filter(Boolean) as string[];
+        const title = data.title?.trim() || "Story";
+        const content = data.content.trim() || title;
+        let first: Awaited<ReturnType<typeof db.saveSocialPost>> | undefined;
+        for (const [i, url] of media.entries()) {
+          const saved = await db.saveSocialPost(ctx.user.id, {
+            channel: "instagram",
+            title: media.length > 1 ? `${title} (${i + 1}/${media.length})` : title,
+            content,
+            imageUrl: url,
+            metadata: JSON.stringify({ kind: "instagram_story" }),
+            // Vários stories agendados: 1 minuto entre eles para sair na ordem.
+            scheduledAt: scheduledAt ? new Date(scheduledAt.getTime() + i * 60_000) : undefined,
+          });
+          first ??= saved;
+        }
+        return first!;
       }
 
       // Store additional images in metadata
