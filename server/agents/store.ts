@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { agentFiles, agentMessages, agentThreads, type AgentMessage, type AgentThread } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { cached, clearQueryCache } from "../_core/queryCache";
 
 async function requireDb() {
   const db = await getDb();
@@ -43,6 +44,7 @@ export async function createThread(
     userId, agentSlug, title: title.slice(0, 255),
     ...(task ? { mode: "task" as const, taskInput: task.input } : {}),
   }).returning();
+  clearQueryCache();
   return thread;
 }
 
@@ -54,10 +56,12 @@ export const isForUnits = (t: Pick<AgentThread, "taskInput">) => (t.taskInput as
  */
 export async function listThreads(userId: number, agentSlug: string, mode: AgentThread["mode"] = "chat", scope: "alle" | "unidades" | "todos" = "alle"): Promise<AgentThread[]> {
   const db = await requireDb();
-  const rows: AgentThread[] = await db.select(lightThreadColumns).from(agentThreads)
-    .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug), eq(agentThreads.mode, mode)))
-    // Tarefas em ordem de criação: editar o resultado (texto, arte) não muda a posição.
-    .orderBy(desc(mode === "task" ? agentThreads.createdAt : agentThreads.updatedAt));
+  // Cache curto (queryCache) e cópia: quem chama pode mexer no resultado sem estragar o cache.
+  const rows: AgentThread[] = structuredClone(await cached(`listThreads:${userId}:${agentSlug}:${mode}`, () =>
+    db.select(lightThreadColumns).from(agentThreads)
+      .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug), eq(agentThreads.mode, mode)))
+      // Tarefas em ordem de criação: editar o resultado (texto, arte) não muda a posição.
+      .orderBy(desc(mode === "task" ? agentThreads.createdAt : agentThreads.updatedAt))));
   if (scope === "todos") return rows;
   return rows.filter((t) => (scope === "unidades") === isForUnits(t));
 }
@@ -65,23 +69,23 @@ export async function listThreads(userId: number, agentSlug: string, mode: Agent
 /** Só a tarefa mais nova do agente (fora as das academias), com o resultado leve. */
 export async function latestTask(userId: number, agentSlug: string): Promise<AgentThread | undefined> {
   const db = await requireDb();
-  const [row] = await db.select(lightThreadColumns).from(agentThreads)
+  const [row] = structuredClone(await cached(`latestTask:${userId}:${agentSlug}`, () => db.select(lightThreadColumns).from(agentThreads)
     .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug), eq(agentThreads.mode, "task"),
       sql`coalesce(${agentThreads.taskInput}->>'forUnits', 'false') <> 'true'`))
-    .orderBy(desc(agentThreads.createdAt)).limit(1);
+    .orderBy(desc(agentThreads.createdAt)).limit(1)));
   return row;
 }
 
 /** Conteúdos criados a partir das pautas de um planejamento (taskInput.planLink.threadId). */
 export async function listPlanOutputs(userId: number, planThreadId: number): Promise<AgentThread[]> {
   const db = await requireDb();
-  return db.select(lightThreadColumns).from(agentThreads)
+  return structuredClone(await cached(`planOutputs:${userId}:${planThreadId}`, () => db.select(lightThreadColumns).from(agentThreads)
     .where(and(
       eq(agentThreads.userId, userId),
       eq(agentThreads.mode, "task"),
       sql`(${agentThreads.taskInput}->'planLink'->>'threadId')::int = ${planThreadId}`,
     ))
-    .orderBy(asc(agentThreads.createdAt));
+    .orderBy(asc(agentThreads.createdAt))));
 }
 
 export async function getThread(userId: number, threadId: number): Promise<AgentThread | undefined> {
@@ -95,11 +99,13 @@ export async function getThread(userId: number, threadId: number): Promise<Agent
 export async function setThreadStatus(threadId: number, status: AgentThread["status"], lastError: string | null = null) {
   const db = await requireDb();
   await db.update(agentThreads).set({ status, lastError }).where(eq(agentThreads.id, threadId));
+  clearQueryCache();
 }
 
 export async function setThreadResult(threadId: number, result: Record<string, unknown>) {
   const db = await requireDb();
   await db.update(agentThreads).set({ result }).where(eq(agentThreads.id, threadId));
+  clearQueryCache();
 }
 
 export async function deleteThread(userId: number, threadId: number) {
@@ -108,6 +114,7 @@ export async function deleteThread(userId: number, threadId: number) {
   if (!thread) return;
   await db.delete(agentMessages).where(eq(agentMessages.threadId, threadId));
   await db.delete(agentThreads).where(eq(agentThreads.id, threadId));
+  clearQueryCache();
 }
 
 /** Resultado da rodada mais recente (concluída) de uma tarefa de tela. */

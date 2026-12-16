@@ -4,6 +4,7 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { redisIncrWithTtl } from "./redis";
 import { recordAudit } from "../db";
+import { clearQueryCache } from "./queryCache";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -217,6 +218,8 @@ export function noteAuditChange(ctx: { req: object }, path: string, change: Reco
 
 const auditChanges = t.middleware(async ({ ctx, next, path, type, getRawInput }) => {
   const result = await next();
+  // Qualquer alteração invalida as leituras em cache (server/_core/queryCache.ts).
+  if (type === "mutation" && result.ok) clearQueryCache();
   if (type === "mutation" && result.ok && ctx.actualUser && !AUDIT_SKIP.some((re) => re.test(path))) {
     const change = auditNotes.get(ctx.req)?.get(path);
     auditNotes.get(ctx.req)?.delete(path);

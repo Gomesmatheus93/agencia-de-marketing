@@ -118,3 +118,6 @@ uploads/
 # Python (ferramentas das skills dos agentes)
 __pycache__/
 *.pyc
+
+# Conexão do banco de produção (não versionar)
+.env.prod

@@ -333,7 +333,7 @@ ${i.category ? `- Categoria de todas as sugestões: "${i.category}".` : '- Categ
 
 const storiesInput = z.object({
   topic: z.string().trim().min(3).max(3000),
-  frames: z.number().int().min(1).max(7).default(5),
+  frames: z.number().int().min(1).max(7).default(3), // padrão: 3 stories (pedido de 16/12/2026)
   notes: z.string().trim().max(3000).optional(),
 });
 
@@ -370,6 +370,8 @@ TAREFA: ${i.frames === 1 ? "criar UM story avulso da Alle Energia, com a arte pr
 - Tema: ${i.topic}
 ${i.frames === 1
   ? `- EXATAMENTE 1 quadro (role "unico"). Ele precisa funcionar sozinho: gancho no topo, uma ideia só e a chamada para ação no mesmo quadro (ex.: "Responda este story com QUERO"). Fale com "você".`
+  : i.frames === 3
+  ? `- EXATAMENTE 3 quadros, SEM figurinha: 1) abertura com gancho forte ("abertura"); 2) o conteúdo, de preferência em forma de pergunta com as opções desenhadas na arte ("pergunta" ou "meio"); 3) fechamento levando à adesão ao desconto, com a chamada para responder o story ("fechamento"). Fale com "você", uma ideia por quadro.`
   : `- ${i.frames} quadros, seguindo a sua skill (abertura, conteúdo, pergunta no 4º quadro ou antes, fechamento), mas SEM figurinha. Fale com "você", uma ideia por quadro.`}
 - Leia a memória (voice.md, plan.md) e a identidade da marca. Humanize os textos (ig-human).
 - Carregue a skill alle-design e desenhe cada quadro com render_design no formato story_9x16 (texto entre y=250 e y=1600). Na abertura, prefira foto de pessoa ou mão (search_photos) e marque replaceWithRealMedia=true quando o ideal for a equipe gravar a cena real.

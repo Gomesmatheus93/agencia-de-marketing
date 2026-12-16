@@ -369,7 +369,7 @@ export function CreateStories() {
   const t = useAgentTask<StoriesResult>("stories");
   const prefill = usePrefill("stories");
   const [topic, setTopic] = useState(prefill);
-  const [frames, setFrames] = useState(5);
+  const [frames, setFrames] = useState(3);
   const [notes, setNotes] = useState("");
   const result = t.result;
 

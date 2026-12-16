@@ -4,6 +4,7 @@ import { dmAutoReplyLog, dmAutoReplySettings, motionVideos, socialPosts } from "
 import { protectedProcedure, router } from "./_core/trpc";
 import * as store from "./agents/store";
 import * as db from "./db";
+import { cached } from "./_core/queryCache";
 
 // Visão do período (semana ou mês) para o Dashboard: pautas dos planos (com a arte criada) e postagens.
 
@@ -20,7 +21,8 @@ function brMidnight(date: string) {
 export const dashboardRouter = router({
   period: protectedProcedure
     .input(z.object({ start: day, end: day })) // end incluso
-    .query(async ({ ctx, input }) => {
+    // Cache curto (queryCache): o painel é aberto muitas vezes e lê todo o planejamento do mês.
+    .query(({ ctx, input }) => cached(`dashboard.period:${ctx.user.id}:${ctx.actualUser.id}:${input.start}:${input.end}`, async () => {
       const inRange = (date?: string) => Boolean(date) && date! >= input.start && date! <= input.end;
 
       // Pautas: dos planos mais novos para os mais antigos; um dia já coberto por um plano mais novo
@@ -107,5 +109,5 @@ export const dashboardRouter = router({
           next: next ? { title: next.title, scheduledAt: next.scheduledAt } : null,
         },
       };
-    }),
+    })),
 });

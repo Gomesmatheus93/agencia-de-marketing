@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, inArray, isNotNull, ne, or, sql, type SQL } 
 import { agentThreads, ctas, socialPosts, type Cta } from "../drizzle/schema";
 import { getDb } from "./db";
 import { lightResult, lightThreadColumns } from "./agents/store";
+import { cached } from "./_core/queryCache";
 
 // Banco de CTAs (aba CTAs). Tudo por conta: userId é a conta principal da empresa.
 
@@ -95,7 +96,12 @@ export async function ctaArtThreads(userId: number, ctaId?: number, limit = 60) 
 }
 
 /** Artes de cada CTA (mais recente primeiro), para mostrar no cartão do banco. */
-export async function ctaArtPreviews(userId: number): Promise<Map<number, Array<{ threadId: number; imageUrl: string | null; status: string; format: string }>>> {
+type ArtPreview = { threadId: number; imageUrl: string | null; status: string; format: string };
+export async function ctaArtPreviews(userId: number): Promise<Map<number, ArtPreview[]>> {
+  return new Map(structuredClone([...(await cached(`ctaArtPreviews:${userId}`, () => loadCtaArtPreviews(userId))).entries()]));
+}
+
+async function loadCtaArtPreviews(userId: number): Promise<Map<number, ArtPreview[]>> {
   const threads = await ctaArtThreads(userId, undefined, 2000);
   const out = new Map<number, Array<{ threadId: number; imageUrl: string | null; status: string; format: string }>>();
   for (const t of threads) {
@@ -130,7 +136,12 @@ const ddmm = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/$
 export type CtaUse = { uses: number; lastUsedAt: string | null; usedIn: string[] };
 type Doc = { day: string; label: string; blob: string; ctaId?: number };
 
+/** Cache curto (queryCache): a aba CTAs lê o planejamento, as artes e os posts inteiros a cada abertura. */
 export async function ctaUsage(userId: number): Promise<Map<number, CtaUse>> {
+  return new Map(structuredClone([...(await cached(`ctaUsage:${userId}`, () => loadCtaUsage(userId))).entries()]));
+}
+
+async function loadCtaUsage(userId: number): Promise<Map<number, CtaUse>> {
   const db = await requireDb();
   const [list, plans, outputs, posts] = await Promise.all([
     db.select({ id: ctas.id, text: ctas.text }).from(ctas).where(eq(ctas.userId, userId)),
