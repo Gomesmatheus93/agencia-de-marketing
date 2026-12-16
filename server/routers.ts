@@ -4142,9 +4142,18 @@ const analyticsRouter = router({
     }),
 
   getMedia: protectedProcedure
-    .input(z.object({ limit: z.number().int().min(1).max(50).default(12) }))
+    .input(z.object({
+      limit: z.number().int().min(1).max(50).default(12),
+      // Período opcional (YYYY-MM-DD): o relatório de um mês antigo busca só os posts daquele mês.
+      since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }))
     .query(async ({ ctx, input }) => {
       const { accessToken, igAccountId } = await getInstagramCredentials(ctx.user.id);
+      const unix = (d: string, endOfDay = false) => String(Math.floor(new Date(`${d}T${endOfDay ? "23:59:59" : "00:00:00"}-03:00`).getTime() / 1000));
+      const period: Record<string, string> = {};
+      if (input.since) period.since = unix(input.since);
+      if (input.until) period.until = unix(input.until, true);
       type MediaItem = {
         id: string;
         caption?: string;
@@ -4163,6 +4172,7 @@ const analyticsRouter = router({
         {
           fields: "id,caption,media_type,media_product_type,media_url,thumbnail_url,timestamp,like_count,comments_count,permalink",
           limit: String(input.limit),
+          ...period,
         },
         accessToken
       );

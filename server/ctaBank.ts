@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { agentThreads, ctas, socialPosts, type Cta } from "../drizzle/schema";
 import { getDb } from "./db";
+import { lightResult, lightThreadColumns } from "./agents/store";
 
 // Banco de CTAs (aba CTAs). Tudo por conta: userId é a conta principal da empresa.
 
@@ -88,7 +89,7 @@ export async function ctaArtThreads(userId: number, ctaId?: number, limit = 60) 
   const ctaCond = ctaId
     ? sql`(${agentThreads.taskInput}->>'ctaId')::int = ${ctaId}`
     : sql`${agentThreads.taskInput}->>'ctaId' is not null`;
-  return db.select().from(agentThreads)
+  return db.select(lightThreadColumns).from(agentThreads)
     .where(and(eq(agentThreads.userId, userId), eq(agentThreads.mode, "task"), eq(agentThreads.agentSlug, "legendas"), ctaCond))
     .orderBy(desc(agentThreads.createdAt)).limit(limit);
 }
@@ -135,7 +136,7 @@ export async function ctaUsage(userId: number): Promise<Map<number, CtaUse>> {
     db.select({ id: ctas.id, text: ctas.text }).from(ctas).where(eq(ctas.userId, userId)),
     db.select({ id: agentThreads.id, result: agentThreads.result }).from(agentThreads)
       .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, "planejamento"), isNotNull(agentThreads.result))),
-    db.select({ id: agentThreads.id, result: agentThreads.result, taskInput: agentThreads.taskInput, createdAt: agentThreads.createdAt }).from(agentThreads)
+    db.select({ id: agentThreads.id, result: lightResult, taskInput: agentThreads.taskInput, createdAt: agentThreads.createdAt }).from(agentThreads)
       .where(and(eq(agentThreads.userId, userId), ne(agentThreads.status, "failed"), sql`${agentThreads.taskInput}->'planLink' is not null`)),
     db.select({ id: socialPosts.id, title: socialPosts.title, content: socialPosts.content, status: socialPosts.status, scheduledAt: socialPosts.scheduledAt, publishedAt: socialPosts.publishedAt }).from(socialPosts)
       .where(and(eq(socialPosts.userId, userId), inArray(socialPosts.status, ["scheduled", "published"]))),

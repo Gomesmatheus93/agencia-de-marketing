@@ -10,10 +10,7 @@ import { useLimitedAccess, useViewerAccess } from "@/_core/hooks/useLimitedAcces
 import { ArtViewer } from "@/components/agents/ArtViewer";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import {
-  ArrowRight, CalendarCheck2, CalendarRange, Clock3, Crown, Eye, FileText, Heart, Lock, MessageCircle, Plus, Send, Users,
-  FileDown, Clapperboard, Play,
-} from "lucide-react";
+import { ArrowRight, CalendarCheck2, CalendarRange, Clapperboard, Clock3, Crown, Eye, FileDown, FileText, Heart, History, Lock, MessageCircle, Play, Plus, Send, Users } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -205,6 +202,7 @@ export default function OperationalDashboard() {
                 ))}
               </div>
               {!isLimited && <><Button variant="outline" asChild><Link href={`/dashboard/relatorio?mes=${today.slice(0, 7)}`}><FileDown className="mr-2 h-4 w-4" />Exportar relatório</Link></Button>
+              <Button variant="outline" asChild><Link href={`/dashboard/relatorio?mes=${(() => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })()}`}><History className="mr-2 h-4 w-4" />Relatórios anteriores</Link></Button>
               <Button asChild><Link href="/dashboard/planejamento"><CalendarRange className="mr-2 h-4 w-4" />{view === "mes" ? "Planejar o mês" : "Planejar a semana"}</Link></Button></>}
             </div>
           </header>

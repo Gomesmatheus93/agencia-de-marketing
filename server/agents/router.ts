@@ -99,7 +99,7 @@ export const agentsRouter = router({
     // Conta restrita: só o resumo da auditoria (o Dashboard mostra o último diagnóstico), sem outras artes.
     const slugs = ctx.actualUser.accountType === "limited" ? ["auditoria"] : Object.keys(TASKS);
     await Promise.all(slugs.map(async (slug) => {
-      const [thread] = await store.listThreads(ctx.user.id, slug, "task");
+      const thread = await store.latestTask(ctx.user.id, slug);
       if (!thread) { out[slug] = null; return; }
       const r = (thread.result ?? {}) as Record<string, any>;
       let summary: string | null = null;

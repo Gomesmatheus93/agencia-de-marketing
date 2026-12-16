@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeft, Download, FileSpreadsheet, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 
@@ -16,6 +16,15 @@ type Insight = { metric: string; values: Array<{ value: number; end_time: string
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const monthKeyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const shiftMonth = (key: string, delta: number) => {
+  const [yy, mm] = key.split("-").map(Number);
+  return monthKeyOf(new Date(yy, mm - 1 + delta, 1));
+};
+const monthLabel = (key: string) => {
+  const [yy, mm] = key.split("-").map(Number);
+  const s = new Date(yy, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 const fmtInt = (n: number) => n.toLocaleString("pt-BR");
 const fmtDate = (iso: string | Date) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 const formatOf = (m: Media) => (m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "Carrossel" : m.media_type === "VIDEO" ? "Vídeo" : "Post");
@@ -54,7 +63,15 @@ export default function MonthlyReport() {
   const period = trpc.dashboard.period.useQuery({ start, end });
   const profile = trpc.analytics.getProfile.useQuery(undefined, { retry: false });
   const insights = trpc.analytics.getInsights.useQuery({ days: 30, start, end }, { retry: false });
-  const media = trpc.analytics.getMedia.useQuery({ limit: 50 }, { retry: false, staleTime: 10 * 60_000 });
+  // Busca só os posts do mês escolhido (meses antigos não cabem nos 50 posts mais recentes).
+  const media = trpc.analytics.getMedia.useQuery({ limit: 50, since: start, until: end }, { retry: false, staleTime: 10 * 60_000 });
+  const currentMonth = monthKeyOf(new Date());
+  const pastMonths = useMemo(() => Array.from({ length: 12 }, (_, i) => shiftMonth(currentMonth, -i)), [currentMonth]);
+  const changeMonth = (key: string) => {
+    if (key > currentMonth) return;
+    setMonth(key);
+    window.history.replaceState(null, "", `${window.location.pathname}?mes=${key}`);
+  };
   const automations = trpc.commentAutomations.list.useQuery(undefined, { retry: false });
 
   const posts = useMemo(
@@ -94,7 +111,15 @@ export default function MonthlyReport() {
       {/* Barra de ações (não sai na impressão) */}
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur print:hidden md:px-8">
         <Button variant="ghost" size="sm" asChild><Link href="/dashboard"><ArrowLeft className="mr-1.5 h-4 w-4" />Voltar</Link></Button>
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => changeMonth(shiftMonth(month, -1))} aria-label="Mês anterior"><ChevronLeft className="h-4 w-4" /></Button>
+          <select value={month} onChange={(e) => changeMonth(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Escolher mês do relatório">
+            {!pastMonths.includes(month) && <option value={month}>{monthLabel(month)}</option>}
+            {pastMonths.map((k) => <option key={k} value={k}>{k === currentMonth ? `${monthLabel(k)} (atual)` : monthLabel(k)}</option>)}
+          </select>
+          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => changeMonth(shiftMonth(month, 1))} disabled={month >= currentMonth} aria-label="Próximo mês"><ChevronRight className="h-4 w-4" /></Button>
+          <input type="month" value={month} max={currentMonth} onChange={(e) => e.target.value && changeMonth(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" title="Outro mês" aria-label="Outro mês" />
+        </div>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" onClick={downloadCsv} disabled={loading || posts.length === 0}><FileSpreadsheet className="mr-1.5 h-4 w-4" />Baixar planilha (CSV)</Button>
           <Button size="sm" onClick={() => window.print()} disabled={loading}><Download className="mr-1.5 h-4 w-4" />Baixar PDF</Button>

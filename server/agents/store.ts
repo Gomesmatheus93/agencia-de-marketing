@@ -10,6 +10,28 @@ async function requireDb() {
 
 // ─── Threads ──────────────────────────────────────────────────────────────────
 
+/**
+ * `result` sem o código das artes (`svg`) nem as versões anteriores (`previous`), no topo e em cada
+ * slide/quadro. Isso é ~90% do peso e nenhuma lista usa. Ler o resultado inteiro em toda lista
+ * estourou a cota de tráfego (egress) do Supabase em 12/2026. A arte completa vem só em getThread.
+ */
+const stripArray = (name: "slides" | "frames") => {
+  const key = sql.raw(`'${name}'`);
+  return sql`case when jsonb_typeof(j->${key}) = 'array' then jsonb_build_object(${key}, (
+  select coalesce(jsonb_agg(case when jsonb_typeof(e) = 'object' then e - 'svg' - 'previous' else e end order by i), '[]'::jsonb)
+  from jsonb_array_elements(j->${key}) with ordinality as x(e, i))) else '{}'::jsonb end`;
+};
+export const lightResult = sql<Record<string, unknown> | null>`(select case when jsonb_typeof(j) = 'object'
+  then (j - 'svg' - 'previous') || ${stripArray("slides")} || ${stripArray("frames")} else j end
+  from (select ${agentThreads.result}::jsonb as j) as r)`.mapWith(agentThreads.result);
+
+/** Colunas de agent_threads com o resultado leve, para listas. */
+export const lightThreadColumns = {
+  id: agentThreads.id, userId: agentThreads.userId, agentSlug: agentThreads.agentSlug, title: agentThreads.title,
+  status: agentThreads.status, lastError: agentThreads.lastError, mode: agentThreads.mode, taskInput: agentThreads.taskInput,
+  result: lightResult, createdAt: agentThreads.createdAt, updatedAt: agentThreads.updatedAt,
+};
+
 export async function createThread(
   userId: number,
   agentSlug: string,
@@ -32,7 +54,7 @@ export const isForUnits = (t: Pick<AgentThread, "taskInput">) => (t.taskInput as
  */
 export async function listThreads(userId: number, agentSlug: string, mode: AgentThread["mode"] = "chat", scope: "alle" | "unidades" | "todos" = "alle"): Promise<AgentThread[]> {
   const db = await requireDb();
-  const rows = await db.select().from(agentThreads)
+  const rows: AgentThread[] = await db.select(lightThreadColumns).from(agentThreads)
     .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug), eq(agentThreads.mode, mode)))
     // Tarefas em ordem de criação: editar o resultado (texto, arte) não muda a posição.
     .orderBy(desc(mode === "task" ? agentThreads.createdAt : agentThreads.updatedAt));
@@ -40,10 +62,20 @@ export async function listThreads(userId: number, agentSlug: string, mode: Agent
   return rows.filter((t) => (scope === "unidades") === isForUnits(t));
 }
 
+/** Só a tarefa mais nova do agente (fora as das academias), com o resultado leve. */
+export async function latestTask(userId: number, agentSlug: string): Promise<AgentThread | undefined> {
+  const db = await requireDb();
+  const [row] = await db.select(lightThreadColumns).from(agentThreads)
+    .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug), eq(agentThreads.mode, "task"),
+      sql`coalesce(${agentThreads.taskInput}->>'forUnits', 'false') <> 'true'`))
+    .orderBy(desc(agentThreads.createdAt)).limit(1);
+  return row;
+}
+
 /** Conteúdos criados a partir das pautas de um planejamento (taskInput.planLink.threadId). */
 export async function listPlanOutputs(userId: number, planThreadId: number): Promise<AgentThread[]> {
   const db = await requireDb();
-  return db.select().from(agentThreads)
+  return db.select(lightThreadColumns).from(agentThreads)
     .where(and(
       eq(agentThreads.userId, userId),
       eq(agentThreads.mode, "task"),
@@ -192,7 +224,8 @@ export async function activityOf(thread: AgentThread): Promise<AgentActivity> {
 export async function officeSnapshot(userId: number, agentSlugs: string[]): Promise<AgentActivity[]> {
   const db = await requireDb();
   return Promise.all(agentSlugs.map(async (agentSlug): Promise<AgentActivity> => {
-    const [thread] = await db.select().from(agentThreads)
+    // Consultado a cada 2 s pelo Escritório: sem o resultado, que ele não usa.
+    const [thread] = await db.select({ ...lightThreadColumns, result: sql<null>`null` }).from(agentThreads)
       .where(and(eq(agentThreads.userId, userId), eq(agentThreads.agentSlug, agentSlug)))
       .orderBy(desc(agentThreads.updatedAt)).limit(1);
     if (!thread) return { agentSlug, threadId: null, threadTitle: null, state: "idle", tool: null, error: null, updatedAt: null };
