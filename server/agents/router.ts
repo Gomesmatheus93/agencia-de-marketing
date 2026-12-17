@@ -14,7 +14,7 @@ import { findSvgForImage, formatOf, svgChangeSummary } from "./design/edit";
 import { editForReels } from "./video/reelsEdit";
 import { getHeyGenSubtitle } from "../_core/heyGenAvatarAgent";
 import { buildScheduledInstagramCarouselMetadata, publishInstagramSocialPost } from "../_core/instagramSocialPostPublisher";
-import { and, desc, eq, like } from "drizzle-orm";
+import { and, desc, eq, inArray, like } from "drizzle-orm";
 import { socialPosts } from "../../drizzle/schema";
 
 const filePath = z.string().regex(/^[a-z0-9][a-z0-9_\-./]{0,99}\.(md|txt|tsv|json)$/i).refine((p) => !p.includes(".."));
@@ -185,14 +185,15 @@ export const agentsRouter = router({
         title: r.title,
         content: caption,
         imageUrl: isCarousel ? r.slides[0].imageUrl : r.imageUrl,
+        // sourceThreadId: liga o post à arte de origem, para a tela avisar que ela já foi publicada.
         metadata: isCarousel
-          ? buildScheduledInstagramCarouselMetadata({
+          ? JSON.stringify({ ...JSON.parse(buildScheduledInstagramCarouselMetadata({
               topic: r.title,
               caption,
               slides: r.slides.map((s: any) => ({ title: s.heading, body: s.body, imageUrl: s.imageUrl })),
               collaborators: input.collaborators,
-            })
-          : input.collaborators?.length ? JSON.stringify({ collaborators: input.collaborators }) : undefined,
+            })), sourceThreadId: thread.id })
+          : JSON.stringify({ sourceThreadId: thread.id, ...(input.collaborators?.length ? { collaborators: input.collaborators } : {}) }),
         scheduledAt,
       });
 
@@ -239,6 +240,18 @@ export const agentsRouter = router({
         await db.updateSocialPost(post.id, ctx.user.id, { status: "failed", errorMessage: msg.slice(0, 1000) });
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: msg });
       }
+    }),
+
+  /** Postagens (agendadas ou feitas) de um carrossel/post criado pelos agentes (mais recente primeiro). */
+  outputPosts: protectedProcedure
+    .input(z.object({ threadId: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const conn = await db.getDb();
+      if (!conn) return [];
+      return conn.select({ id: socialPosts.id, status: socialPosts.status, scheduledAt: socialPosts.scheduledAt, publishedAt: socialPosts.publishedAt })
+        .from(socialPosts)
+        .where(and(eq(socialPosts.userId, ctx.user.id), like(socialPosts.metadata, `%"sourceThreadId":${input.threadId}%`), inArray(socialPosts.status, ["scheduled", "published"])))
+        .orderBy(desc(socialPosts.id)).limit(5);
     }),
 
   /** Postagens (agendadas ou feitas) de cada quadro de uma thread de stories. */

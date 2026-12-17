@@ -682,7 +682,12 @@ function StoryPostButtons({ threadId, index, state, onDone }: { threadId: number
       ) : (
         <div className="flex gap-1.5">
           <Button size="sm" className="h-7 flex-1 gap-1 text-xs" disabled={post.isPending}
-            onClick={() => { if (confirm("Publicar este story agora no Instagram?")) post.mutate({ threadId, index, when: null }); }}>
+            onClick={() => {
+              const again = state?.status === "published" && state.publishedAt
+                ? `Este story JÁ FOI PUBLICADO em ${fmt(state.publishedAt)}.\n\nPublicar de novo vai criar um story repetido. Continuar?`
+                : "Publicar este story agora no Instagram?";
+              if (confirm(again)) post.mutate({ threadId, index, when: null });
+            }}>
             {post.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}Postar
           </Button>
           <Button size="sm" variant="outline" className="h-7 flex-1 gap-1 text-xs" onClick={() => setPicking(true)}>
@@ -704,22 +709,31 @@ function PublishPanel({ threadId }: { threadId: number }) {
     toast.error("Preencha a palavra-chave, a resposta pública e a primeira mensagem da automação.");
     return false;
   };
+  const existing = trpc.agents.outputPosts.useQuery({ threadId });
   const publish = trpc.agents.publishOutput.useMutation({
-    onSuccess: (r) => toast.success(r.status === "published" ? "Publicado no Instagram!" : "Agendado! Ele aparece no Calendário."),
+    onSuccess: (r) => { toast.success(r.status === "published" ? "Publicado no Instagram!" : "Agendado! Ele aparece no Calendário."); existing.refetch(); },
     onError: (e) => toast.error(e.message),
   });
+  const fmt = (d: string | Date) => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const last = existing.data?.[0];
+  // Evita repetir o mesmo post sem querer (aconteceu em 25/11: o mesmo carrossel saiu 3 vezes).
+  const okToRepeat = () => !last || confirm(last.status === "published" && last.publishedAt
+    ? `Este conteúdo JÁ FOI PUBLICADO em ${fmt(last.publishedAt)}.\n\nPublicar de novo vai criar um post repetido no feed. Continuar?`
+    : `Este conteúdo já está AGENDADO${last.scheduledAt ? ` para ${fmt(last.scheduledAt)}` : ""}.\n\nCriar outro agendamento vai repetir o post. Continuar?`);
   return (
     <div className="space-y-2 rounded-xl border p-3">
       <p className="text-sm font-semibold">Publicar no Instagram</p>
+      {last?.status === "published" && last.publishedAt && <p className="text-xs font-medium text-emerald-600">Já publicado em {fmt(last.publishedAt)}</p>}
+      {last?.status === "scheduled" && last.scheduledAt && <p className="text-xs font-medium text-blue-600">Agendado para {fmt(last.scheduledAt)}</p>}
       <CollaboratorsInput value={collaborators} onChange={setCollaborators} />
       <CommentAutomationFields value={automation} onChange={setAutomation} />
       <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
         className="h-9 w-full rounded-md border bg-background px-2 text-sm" />
       <div className="flex gap-2">
         <Button size="sm" variant="outline" className="flex-1" disabled={!when || publish.isPending}
-          onClick={() => checkAutomation() && publish.mutate({ threadId, when: new Date(when).toISOString(), collaborators, commentAutomation: automation ?? undefined })}>Agendar</Button>
+          onClick={() => checkAutomation() && okToRepeat() && publish.mutate({ threadId, when: new Date(when).toISOString(), collaborators, commentAutomation: automation ?? undefined })}>Agendar</Button>
         <Button size="sm" className="flex-1" disabled={publish.isPending}
-          onClick={() => { if (confirm("Publicar agora no Instagram?")) checkAutomation() && publish.mutate({ threadId, when: null, collaborators, commentAutomation: automation ?? undefined }); }}>
+          onClick={() => { if (last ? okToRepeat() : confirm("Publicar agora no Instagram?")) checkAutomation() && publish.mutate({ threadId, when: null, collaborators, commentAutomation: automation ?? undefined }); }}>
           {publish.isPending ? "Enviando…" : "Postar agora"}
         </Button>
       </div>
