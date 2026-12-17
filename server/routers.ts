@@ -4724,23 +4724,53 @@ const performanceRouter = router({
       return db.getTopPerformanceForUser(ctx.user.id, input.contentFormat);
     }),
 
+  /**
+   * "O que funciona no seu nicho" (Analytics), calculado com os posts reais da última auditoria
+   * (desde 17/12/2026). Antes lia gancho/estilo/fonte gravados só pelo gerador de carrossel antigo,
+   * que os posts feitos pelos agentes não têm, e mostrava "—", "unknown" e 50/100 fixos.
+   */
   getStats: protectedProcedure.query(async ({ ctx }) => {
-    const perf = await db.getTopPerformanceForUser(ctx.user.id);
-    if (perf.length === 0) return null;
-    const best = perf[0];
-    const bestByFormat = new Map<string, typeof perf[0]>();
-    for (const p of perf) {
-      if (!bestByFormat.has(p.contentFormat) || p.avgScore > bestByFormat.get(p.contentFormat)!.avgScore) {
-        bestByFormat.set(p.contentFormat, p);
-      }
-    }
+    const { latestTask } = await import("./agents/store");
+    const audit = await latestTask(ctx.user.id, "auditoria");
+    type P = { format: string; theme: string; hook: string; reach: number | null; engagement: number };
+    const posts = (((audit?.result as { posts?: P[] } | null)?.posts) ?? []).filter((p) => typeof p.engagement === "number");
+    if (!audit || posts.length < 4) return null;
+
+    const median = (xs: number[]) => { const v = [...xs].sort((x, y) => x - y); const m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+    const hookType = (h: string) => {
+      if (/allp ?fit/i.test(h)) return "Parceria Allp Fit";
+      if (h.includes("?")) return "Pergunta";
+      if (/subiu|susto|culpado|pagou|não mudou|folga|caro/i.test(h)) return "Dor / problema";
+      if (/\d/.test(h)) return "Número / desconto";
+      if (/^\W*(energize|transforme|sua melhor|família)/i.test(h)) return "Institucional";
+      return "Benefício direto";
+    };
+    const FORMAT: Record<string, string> = { reel: "Reel", carrossel: "Carrossel", imagem: "Imagem", outro: "Outro" };
+    // Melhor grupo pela mediana da métrica, só entre grupos com pelo menos 2 posts.
+    const best = (key: (p: P) => string, metric: (p: P) => number | null) => {
+      const groups = new Map<string, number[]>();
+      for (const p of posts) { const v = metric(p); if (v != null) groups.set(key(p), [...(groups.get(key(p)) ?? []), v]); }
+      const all = posts.map(metric).filter((v): v is number => v != null);
+      const base = median(all) || 1;
+      const ranked = [...groups].filter(([, v]) => v.length >= 2).map(([name, v]) => ({ name, med: median(v), n: v.length })).sort((x, y) => y.med - x.med);
+      return ranked[0] ? { ...ranked[0], ratio: ranked[0].med / base } : null;
+    };
+    const fmtN = (n: number) => Math.round(n).toLocaleString("pt-BR");
+    const card = (label: string, b: ReturnType<typeof best>, what: string) => b && {
+      label, value: b.name,
+      detail: `${what} mediano ${fmtN(b.med)} · ${b.ratio.toFixed(1).replace(".", ",")}x a conta · ${b.n} posts`,
+      ratio: Number(b.ratio.toFixed(2)),
+    };
+    const cards = [
+      card("Formato que mais alcança", best((p) => FORMAT[p.format] ?? p.format, (p) => p.reach), "alcance"),
+      card("Tema que mais engaja", best((p) => p.theme, (p) => p.engagement), "engajamento"),
+      card("Gancho que mais engaja", best((p) => hookType(p.hook), (p) => p.engagement), "engajamento"),
+    ].filter((c): c is NonNullable<typeof c> => Boolean(c));
     return {
-      bestHook: best.hookType,
-      bestStyle: best.templateStyle,
-      bestSource: best.sourceKind,
-      bestScore: best.avgScore,
-      totalPostsAnalyzed: perf.reduce((acc, p) => acc + p.postCount, 0),
-      byFormat: Object.fromEntries(bestByFormat),
+      cards,
+      totalPostsAnalyzed: posts.length,
+      source: `Auditoria de ${new Date(audit.createdAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
+      threadId: audit.id,
     };
   }),
 

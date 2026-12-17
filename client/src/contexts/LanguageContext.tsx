@@ -44,7 +44,7 @@ export const translations = {
     performanceBestHook: "Hook que mais converte",
     performanceBestStyle: "Estilo visual top",
     performanceBestSource: "Melhor fonte de pauta",
-    performanceEmpty: "Os insights de performance aparecem após os primeiros posts publicados e medidos.",
+    performanceEmpty: "Rode uma auditoria (Agentes → Auditoria) para ver o que mais funciona na conta.",
     performancePostsAnalyzed: "posts analisados",
     performanceScore: "score médio",
     settingsDesc: "Conta e integrações",
